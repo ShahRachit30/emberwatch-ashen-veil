@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://tubmapsfxh5f"
+path="res://.godot/imported/title_display.fnt-6e2696d98be87551f0adb600df903d79.fontdata"
+
+[deps]
+
+source_file="res://assets/fonts/title_display.fnt"
+dest_files=["res://.godot/imported/title_display.fnt-6e2696d98be87551f0adb600df903d79.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

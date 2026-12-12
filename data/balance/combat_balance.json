@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "combat": {
+    "base_accuracy": 80,
+    "min_hit_chance": 5,
+    "max_hit_chance": 95,
+    "armour_k": 100.0,
+    "default_crit_multiplier": 1.5,
+    "crit_armour_ignore": 0.5,
+    "energy_threshold": 100
+  },
+  "scaling": {
+    "max_depth": 10,
+    "monster_hp_per_depth": 0.14,
+    "monster_dmg_per_depth": 0.10,
+    "elite_hp_bonus": 0.40,
+    "elite_dmg_bonus": 0.20,
+    "xp_base": 20.0,
+    "xp_exponent": 1.6,
+    "threat_budget_base": 8,
+    "threat_budget_per_depth": 5
+  },
+  "torch": {
+    "max_fuel": 120,
+    "burn_per_turn": 1,
+    "bright_radius": 7,
+    "dim_radius": 4,
+    "dark_radius": 2
+  },
+  "rarity_weights": {
+    "common": 62,
+    "uncommon": 24,
+    "rare": 10,
+    "epic": 3,
+    "relic": 1
+  },
+  "rarity_affix_counts": {
+    "common": 0,
+    "uncommon": 1,
+    "rare": 2,
+    "epic": 3,
+    "relic": 3
+  }
+}

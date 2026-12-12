@@ -1,0 +1,7 @@
+# Python requirements for tooling scripts under tools/
+# (tools/python_prototype/sim.py, tools/generate_assets.py, tools/generate_mmorpg_assets.py)
+#
+# All included Python scripts use the Python >= 3.10 standard library only
+# (json, math, random, struct, wave, zlib, pathlib) and require no external PyPI packages.
+#
+# Godot Engine 4.3+ (tested on Godot 4.8) is required to run and export the game.

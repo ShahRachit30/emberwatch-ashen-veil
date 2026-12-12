@@ -1,0 +1,57 @@
+[
+  {
+    "id": "outer_crypt",
+    "name": "Outer Crypt",
+    "min_depth": 1,
+    "max_depth": 2,
+    "ambient_light": 0.14,
+    "drone_freq": 62.0,
+    "floor_tint": "#d8d8d0",
+    "wall_tint": "#a8a8a0",
+    "hazard": "spike_trap"
+  },
+  {
+    "id": "bone_catacombs",
+    "name": "Bone Catacombs",
+    "min_depth": 3,
+    "max_depth": 4,
+    "ambient_light": 0.11,
+    "drone_freq": 55.0,
+    "floor_tint": "#cfcab8",
+    "wall_tint": "#969082",
+    "hazard": "poison_dart"
+  },
+  {
+    "id": "fungal_vaults",
+    "name": "Fungal Vaults",
+    "min_depth": 5,
+    "max_depth": 6,
+    "ambient_light": 0.10,
+    "drone_freq": 49.0,
+    "floor_tint": "#b8c7b8",
+    "wall_tint": "#7c8c7e",
+    "hazard": "spore_vent"
+  },
+  {
+    "id": "obsidian_cistern",
+    "name": "Obsidian Cistern",
+    "min_depth": 7,
+    "max_depth": 8,
+    "ambient_light": 0.08,
+    "drone_freq": 43.6,
+    "floor_tint": "#b8bcc8",
+    "wall_tint": "#727888",
+    "hazard": "ember_grate"
+  },
+  {
+    "id": "abyssal_sanctum",
+    "name": "Abyssal Sanctum",
+    "min_depth": 9,
+    "max_depth": 10,
+    "ambient_light": 0.06,
+    "drone_freq": 38.9,
+    "floor_tint": "#c8b8b8",
+    "wall_tint": "#847272",
+    "hazard": "curse_sigil"
+  }
+]

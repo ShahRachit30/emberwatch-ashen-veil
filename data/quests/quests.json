@@ -1,0 +1,57 @@
+[
+  {
+    "id": "q_rats",
+    "title": "Scourge in the Outskirts",
+    "giver": "Marshal Vance",
+    "desc": "Hunt Crypt Rats or Hollow Thralls in the Ashen Outskirts.",
+    "target_ids": ["crypt_rat", "hollow_thrall"],
+    "required_count": 5,
+    "reward_xp": 80,
+    "reward_gold": 45,
+    "reward_item": "steel_broadsword"
+  },
+  {
+    "id": "q_cult",
+    "title": "Silence the Bone Choir",
+    "giver": "Marshal Vance",
+    "desc": "Defeat Tunnel Slingers, Bone Acolytes, or Sepulchre Hounds.",
+    "target_ids": ["slinger_goblin", "bone_acolyte", "sepulchre_hound"],
+    "required_count": 6,
+    "reward_xp": 150,
+    "reward_gold": 90,
+    "reward_item": "chain_hauberk"
+  },
+  {
+    "id": "q_warden_boss",
+    "title": "Bounty: The Marrow Warden",
+    "giver": "Marshal Vance",
+    "desc": "Venture into the Fungal Catacombs and slay The Marrow Warden.",
+    "target_ids": ["rot_warden_boss"],
+    "required_count": 1,
+    "reward_xp": 320,
+    "reward_gold": 220,
+    "reward_item": "relic_ash_bell"
+  },
+  {
+    "id": "q_sanctum",
+    "title": "Purge the Sanctum",
+    "giver": "Marshal Vance",
+    "desc": "Defeat 6 elite Abyssal Sanctum guardians (Reavers, Cantors, Imps, or Nosferatu).",
+    "target_ids": ["sanctum_reaver", "void_cantor", "cinder_imp", "crypt_vampire"],
+    "required_count": 6,
+    "reward_xp": 420,
+    "reward_gold": 300,
+    "reward_item": "obsidian_plate"
+  },
+  {
+    "id": "q_archon",
+    "title": "Slay the Ashen Archon",
+    "giver": "Marshal Vance",
+    "desc": "Defeat Malakor, Ashen Archon in the Abyssal Sanctum.",
+    "target_ids": ["ashen_archon_boss"],
+    "required_count": 1,
+    "reward_xp": 800,
+    "reward_gold": 600,
+    "reward_item": "cinder_greatsword"
+  }
+]

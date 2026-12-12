@@ -1,0 +1,94 @@
+[
+  {
+    "id": "emberwatch_hub",
+    "name": "Emberwatch Citadel",
+    "subtitle": "Safe Haven (Lv 1+)",
+    "safe_zone": true,
+    "width": 36,
+    "height": 26,
+    "floor_style": "cobble",
+    "wall_style": "citadel",
+    "ambient": "#b8b0a8",
+    "spawn_tile": [18, 15],
+    "portals": [
+      {"pos": [18, 4], "target_zone": "ashen_outskirts", "target_pos": [20, 32], "label": "To Ashen Outskirts (Lv 1-4)"}
+    ],
+    "npcs": [
+      {"id": "npc_quest", "name": "Marshal Vance", "role": "quest", "pos": [13, 12], "title": "Quest Master"},
+      {"id": "npc_smith", "name": "Forge-Wife Mara", "role": "vendor", "pos": [23, 12], "title": "Blacksmith & Vendor"},
+      {"id": "npc_trainer", "name": "Vesper the Exile", "role": "trainer", "pos": [18, 19], "title": "Class & Stash"}
+    ],
+    "camps": []
+  },
+  {
+    "id": "ashen_outskirts",
+    "name": "Ashen Outskirts",
+    "subtitle": "Open Hunting Grounds (Lv 1-4)",
+    "safe_zone": false,
+    "width": 44,
+    "height": 38,
+    "floor_style": "crypt",
+    "wall_style": "ruin",
+    "ambient": "#7a7672",
+    "spawn_tile": [20, 32],
+    "portals": [
+      {"pos": [20, 35], "target_zone": "emberwatch_hub", "target_pos": [18, 6], "label": "Return to Emberwatch"},
+      {"pos": [22, 4], "target_zone": "fungal_catacombs", "target_pos": [22, 34], "label": "To Fungal Catacombs (Lv 4-7)"}
+    ],
+    "npcs": [],
+    "camps": [
+      {"pos": [11, 24], "monsters": ["crypt_rat", "crypt_rat", "hollow_thrall"], "depth": 1},
+      {"pos": [31, 25], "monsters": ["crypt_rat", "slinger_goblin", "cobweb_spinner"], "depth": 2},
+      {"pos": [12, 13], "monsters": ["hollow_thrall", "bone_acolyte", "sepulchre_hound"], "depth": 3},
+      {"pos": [32, 12], "monsters": ["rusted_sentinel", "slinger_goblin", "sepulchre_hound"], "depth": 3},
+      {"pos": [22, 9], "monsters": ["ossuary_brute", "bone_acolyte"], "depth": 4, "elite_first": true}
+    ]
+  },
+  {
+    "id": "fungal_catacombs",
+    "name": "Fungal Catacombs",
+    "subtitle": "Dungeon Raid Zone (Lv 4-7)",
+    "safe_zone": false,
+    "width": 44,
+    "height": 38,
+    "floor_style": "fungal",
+    "wall_style": "moss",
+    "ambient": "#627368",
+    "spawn_tile": [22, 34],
+    "portals": [
+      {"pos": [22, 36], "target_zone": "ashen_outskirts", "target_pos": [22, 6], "label": "Back to Outskirts"},
+      {"pos": [22, 4], "target_zone": "abyssal_sanctum", "target_pos": [22, 34], "label": "To Abyssal Sanctum (Lv 7-10)"}
+    ],
+    "npcs": [],
+    "camps": [
+      {"pos": [10, 26], "monsters": ["spore_drifter", "tomb_stalker", "crossbow_ghoul"], "depth": 4},
+      {"pos": [33, 25], "monsters": ["plague_shaman", "mycelial_lurker", "gloom_jackal"], "depth": 5},
+      {"pos": [11, 13], "monsters": ["ossuary_brute", "spore_drifter", "crossbow_ghoul"], "depth": 6},
+      {"pos": [33, 13], "monsters": ["plague_shaman", "mycelial_lurker", "gloom_jackal"], "depth": 6},
+      {"pos": [22, 9], "monsters": ["rot_warden_boss"], "depth": 5, "boss": true}
+    ]
+  },
+  {
+    "id": "abyssal_sanctum",
+    "name": "Abyssal Sanctum",
+    "subtitle": "Endgame World Boss Zone (Lv 7-10)",
+    "safe_zone": false,
+    "width": 44,
+    "height": 38,
+    "floor_style": "obsidian",
+    "wall_style": "obsidian",
+    "ambient": "#5a4f5c",
+    "spawn_tile": [22, 34],
+    "portals": [
+      {"pos": [22, 36], "target_zone": "fungal_catacombs", "target_pos": [22, 6], "label": "Back to Catacombs"}
+    ],
+    "npcs": [],
+    "camps": [
+      {"pos": [10, 26], "monsters": ["cinder_imp", "ash_cultist", "iron_golem_shard"], "depth": 7},
+      {"pos": [34, 25], "monsters": ["crypt_vampire", "dread_arbalester", "abyss_hound"], "depth": 8},
+      {"pos": [11, 14], "monsters": ["sanctum_reaver", "void_cantor", "cinder_imp"], "depth": 9},
+      {"pos": [33, 14], "monsters": ["sanctum_reaver", "crypt_vampire", "void_cantor"], "depth": 9},
+      {"pos": [22, 9], "monsters": ["ashen_archon_boss"], "depth": 10, "boss": true}
+    ]
+  }
+]

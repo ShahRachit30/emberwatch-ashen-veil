@@ -1,0 +1,114 @@
+[
+  {
+    "id": "warden",
+    "name": "Torch Warden",
+    "description": "Armoured sentinel of the threshold. High vitality and steady shield bashes.",
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "stats": {
+      "max_hp": 46,
+      "power": 10,
+      "accuracy": 8,
+      "evasion": 5,
+      "armour": 14,
+      "crit_chance": 8,
+      "speed": 100,
+      "tenacity": 15,
+      "resistance": 10
+    },
+    "ability": {
+      "id": "shield_bash",
+      "name": "Shield Bash",
+      "description": "1.35x damage strike that attempts to Stun for 2 turns.",
+      "cooldown": 4,
+      "range": 1,
+      "skill_multiplier": 1.35,
+      "status": {"id": "stun", "chance": 0.75, "duration": 2, "potency": 1}
+    },
+    "starting_items": ["iron_shortsword", "padded_brigandine", "torch_bundle", "small_healing_vial"]
+  },
+  {
+    "id": "rogue",
+    "name": "Gutter Stalker",
+    "description": "Quick and lethal. Strikes vital points with bleeding blades and high evasion.",
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "stats": {
+      "max_hp": 36,
+      "power": 12,
+      "accuracy": 14,
+      "evasion": 16,
+      "armour": 6,
+      "crit_chance": 18,
+      "speed": 115,
+      "tenacity": 5,
+      "resistance": 5
+    },
+    "ability": {
+      "id": "arterial_cut",
+      "name": "Arterial Cut",
+      "description": "1.2x damage strike that inflicts heavy Bleed (4 turns).",
+      "cooldown": 3,
+      "range": 1,
+      "skill_multiplier": 1.2,
+      "status": {"id": "bleed", "chance": 0.9, "duration": 4, "potency": 3}
+    },
+    "starting_items": ["bone_dagger", "leather_jerkin", "venom_vial", "throwing_knife"]
+  },
+  {
+    "id": "arcanist",
+    "name": "Ember Scholar",
+    "description": "Wields scorched wands and hexes. Fragile in close quarters, deadly at range.",
+    "unlocked_by_default": false,
+    "unlock_cost": 150,
+    "stats": {
+      "max_hp": 32,
+      "power": 16,
+      "accuracy": 12,
+      "evasion": 10,
+      "armour": 4,
+      "crit_chance": 12,
+      "speed": 105,
+      "tenacity": 10,
+      "resistance": 20
+    },
+    "ability": {
+      "id": "cinder_bolt",
+      "name": "Cinder Bolt",
+      "description": "Ranged blast (range 4) dealing 1.3x damage and inflicting Burn.",
+      "cooldown": 3,
+      "range": 4,
+      "skill_multiplier": 1.3,
+      "status": {"id": "burn", "chance": 0.85, "duration": 3, "potency": 4}
+    },
+    "starting_items": ["ash_wand", "tattered_robe", "scroll_of_identify", "ember_flask"]
+  },
+  {
+    "id": "berserker",
+    "name": "Ashbound Cleaver",
+    "description": "Trades armour for brutal power and bloodlust.",
+    "unlocked_by_default": false,
+    "unlock_cost": 250,
+    "stats": {
+      "max_hp": 52,
+      "power": 20,
+      "accuracy": 6,
+      "evasion": 4,
+      "armour": 5,
+      "crit_chance": 15,
+      "speed": 105,
+      "tenacity": 20,
+      "resistance": 5
+    },
+    "ability": {
+      "id": "reckless_cleave",
+      "name": "Reckless Cleave",
+      "description": "1.6x damage crushing blow that leaves Weakness on the target.",
+      "cooldown": 4,
+      "range": 1,
+      "skill_multiplier": 1.6,
+      "status": {"id": "weakness", "chance": 0.8, "duration": 3, "potency": 1}
+    },
+    "starting_items": ["rusty_hatchet", "hide_vest", "ration_pack", "small_healing_vial"]
+  }
+]
