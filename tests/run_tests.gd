@@ -23,6 +23,7 @@ func _init() -> void:
 	_test_mmo_models_and_determinism(data)
 	_test_phase3_networking_and_bandwidth(data)
 	_test_phase4_touch_ui_and_settings(data)
+	_test_phase5_rifts_and_fuzz500(data)
 	_test_generator_fuzz_and_perf(data)
 
 	print("\n=== TEST SUMMARY: %d assertions, %d failures ===" % [_assertions, _failures])
@@ -465,6 +466,105 @@ func _test_phase4_touch_ui_and_settings(data: GameData) -> void:
 		if c is Button:
 			_assert((c as Button).custom_minimum_size.y >= 48.0, "Touch action button meets >=48dp minimum height")
 	tc.free()
+
+
+func _test_phase5_rifts_and_fuzz500(data: GameData) -> void:
+	print("[6h/7] Testing Seeded Rifts (Determinism, Parties, Death Rule, End-to-End) & 500-Seed Fuzz...")
+	# 1. Daily UTC seed check
+	_assert(RiftManager.get_daily_rift_seed({"year": 2026, "month": 12, "day": 16}) == 20261216, "Daily UTC seed format YYYYMMDD")
+
+	# 2. Determinism: same seed produces identical floor grids, monster spawns, and loot bags
+	var r_sigs: Array[String] = []
+	for _run in range(2):
+		var w := MMOServerWorld.new()
+		w.initialize(data, 4242, false)
+		var p := w.register_player(1, "Delver", "warden")
+		p.pos = Vector2(18.5 * MMOZoneBuilder.TILE_PX, 9.5 * MMOZoneBuilder.TILE_PX)
+		_assert(w.handle_npc_action(1, {"kind": "enter_rift", "daily": false, "seed": 55123, "floors": 5}, true, false), "Player enters seeded Rift near obelisk")
+		var zid: String = p.zone_id
+		var zdata: Dictionary = w.zones[zid]
+		var mobs_sig: Array[String] = []
+		for m_v in w.monsters[zid]:
+			var m: MMOMonsterState = m_v
+			mobs_sig.append("%s:%d,%d:%d" % [m.def_id, int(m.pos.x), int(m.pos.y), m.max_hp])
+		var bags_sig: Array[String] = []
+		for bag in w.loot_bags:
+			if bag.zone_id == zid:
+				bags_sig.append("%d,%d:%s" % [int(bag.pos.x), int(bag.pos.y), str(bag.item_dict.get("id", ""))])
+		r_sigs.append(str(zdata["grid"]) + "|" + ",".join(mobs_sig) + "|" + ",".join(bags_sig))
+	_assert(r_sigs[0] == r_sigs[1], "Same Rift seed generates identical floors, monster spawns, and loot drops")
+
+	# 3. Party isolation & empty cleanup
+	var wm := MMOServerWorld.new()
+	wm.initialize(data, 4242, false)
+	var pa := wm.register_player(1, "AllyA", "warden")
+	var pb := wm.register_player(2, "AllyB", "rogue")
+	var pc := wm.register_player(3, "SoloC", "arcanist")
+	wm.handle_npc_action(1, {"kind": "join_party", "party_code": "SUN"}, false, false)
+	wm.handle_npc_action(2, {"kind": "join_party", "party_code": "SUN"}, false, false)
+	wm.handle_npc_action(1, {"kind": "enter_rift", "seed": 7001, "floors": 6}, false, false)
+	wm.handle_npc_action(2, {"kind": "enter_rift", "seed": 7001, "floors": 6}, false, false)
+	wm.handle_npc_action(3, {"kind": "enter_rift", "seed": 7001, "floors": 6}, false, false)
+	_assert(pa.rift_instance_id == pb.rift_instance_id and not pa.rift_instance_id.is_empty(), "Party members share the same Rift instance")
+	_assert(pc.rift_instance_id != pa.rift_instance_id, "Non-party player gets separate Rift instance")
+	_assert(wm.rift_mgr.instances.size() == 2, "2 active Rift instances created")
+	wm.unregister_player(3)
+	_assert(wm.rift_mgr.instances.size() == 1, "Empty Rift instance automatically destroyed on disconnect")
+
+	# 4. Death rule (limited revives, then ejection with partial rewards)
+	var gold_start: int = pa.gold
+	wm.rift_mgr.instances[pa.rift_instance_id].reward_gold = 60
+	for r_i in range(3):
+		wm.combat_sys.kill_player(wm, pa, "Test Trap")
+		_assert(not pa.alive and pa.zone_id.begins_with("rift_"), "Death #%d uses revive and keeps player in Rift" % (r_i + 1))
+		wm.step(3.0)
+		_assert(pa.alive and pa.zone_id.begins_with("rift_"), "Revived inside Rift floor")
+	wm.combat_sys.kill_player(wm, pa, "Fatal Blow")
+	_assert(pa.zone_id == "emberwatch_hub" and pb.zone_id == "emberwatch_hub", "Exhausting revives ejects party to hub")
+	_assert(pa.gold >= gold_start + 30, "Ejected party keeps partial Rift rewards")
+	_assert(wm.rift_mgr.instances.size() == 0, "Failed Rift instance destroyed after ejection")
+
+	# 5. End-to-end 5-floor Rift completion run
+	var we := MMOServerWorld.new()
+	we.initialize(data, 4242, false)
+	var pe := we.register_player(1, "Champion", "berserker")
+	var start_g: int = pe.gold
+	we.handle_npc_action(1, {"kind": "enter_rift", "seed": 8842, "floors": 5}, false, false)
+	for fl in range(1, 5):
+		var zdef_f: Dictionary = we.zones[pe.zone_id]["def"]
+		var pt_arr: Array = zdef_f["portals"][0]["pos"]
+		pe.pos = Vector2((float(pt_arr[0]) + 0.5) * MMOZoneBuilder.TILE_PX, (float(pt_arr[1]) + 0.5) * MMOZoneBuilder.TILE_PX)
+		we.loot_sys.handle_interact(we, pe)
+	var f5_mobs: Array = we.monsters[pe.zone_id]
+	var boss_killed := false
+	for m_v in f5_mobs:
+		var m: MMOMonsterState = m_v
+		if m.is_boss:
+			m.hp = 1
+			we.combat_sys.damage_monster(we, pe, m, 2.0, "", 0.0)
+			# Ensure hit lands even if rolled a miss by calling kill_monster directly if needed
+			if m.alive:
+				we.monster_sys.kill_monster(we, m, pe.peer_id, pe.player_name)
+			boss_killed = true
+			break
+	var evs_end: Array = we.step(0.05)
+	var got_victory := false
+	for ev_v in evs_end:
+		var ev: Dictionary = ev_v
+		if str(ev.get("type", "")) == "rift_ended" and bool(ev.get("victory", false)) and int(ev.get("seed", 0)) == 8842:
+			got_victory = true
+	_assert(boss_killed and pe.zone_id == "emberwatch_hub" and got_victory and pe.gold > start_g, "End-to-end 5-floor Rift run completes with boss kill, victory event & rewards")
+
+	# 6. Fuzz 500 Rift seeds across depths 1..10
+	var ws_fuzz := TurnManager.new_run(1, "warden", data, false)
+	var fuzz_ok := 0
+	for s in range(500):
+		var d: int = (s % 10) + 1
+		ws_fuzz.run_seed = 20000 + s
+		ws_fuzz.rng.reseed(ws_fuzz.run_seed)
+		if DungeonGenerator.generate_floor(ws_fuzz, data, d):
+			fuzz_ok += 1
+	_assert(fuzz_ok == 500, "All 500 Rift dungeon seeds validated cleanly (%d/500)" % fuzz_ok)
 
 
 func _test_generator_fuzz_and_perf(data: GameData) -> void:

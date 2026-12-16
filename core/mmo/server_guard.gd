@@ -7,7 +7,8 @@ const ALLOWED_INV_KINDS := ["equip", "unequip", "rotate", "move", "auto_pack", "
 const ALLOWED_EQ_SLOTS := ["weapon", "armour", "trinket_1", "trinket_2"]
 const ALLOWED_NPC_KINDS := [
 	"accept_quest", "turnin_quest", "buy_potion",
-	"upgrade_weapon", "upgrade_armour", "sell_bag", "switch_class"
+	"upgrade_weapon", "upgrade_armour", "sell_bag", "switch_class",
+	"enter_rift", "leave_rift", "join_party", "leave_party"
 ]
 
 var _rate_cfg: Dictionary = {}
@@ -270,6 +271,31 @@ static func validate_npc_action(
 		var cid_v: Variant = d.get("class_id", null)
 		if not (cid_v is String) or not data.classes.has(str(cid_v)):
 			return {"ok": false, "reason": "invalid_class_id"}
+	elif kind == "join_party":
+		var pc_v: Variant = d.get("party_code", "")
+		if not (pc_v is String) or str(pc_v).strip_edges().is_empty():
+			return {"ok": false, "reason": "invalid_party_code"}
+		return {"ok": true, "kind": kind, "raw": d}
+	elif kind == "leave_party" or kind == "leave_rift":
+		return {"ok": true, "kind": kind, "raw": d}
+	elif kind == "enter_rift":
+		var zid_r: String = ps.zone_id
+		if not zones.has(zid_r):
+			return {"ok": false, "reason": "invalid_zone"}
+		var r_def: Dictionary = zones[zid_r].get("def", {})
+		var p_pos: Vector2 = ps.pos
+		var near_rift := false
+		for pt_v in r_def.get("portals", []):
+			var pt: Dictionary = pt_v
+			if str(pt.get("type", "")) == "rift":
+				var pp: Array = pt.get("pos", [0, 0])
+				var pw := Vector2((float(pp[0]) + 0.5) * MMOZoneBuilder.TILE_PX, (float(pp[1]) + 0.5) * MMOZoneBuilder.TILE_PX)
+				if (pw - p_pos).length() <= npc_range_px:
+					near_rift = true
+					break
+		if not near_rift:
+			return {"ok": false, "reason": "rift_portal_out_of_range"}
+		return {"ok": true, "kind": kind, "raw": d}
 
 	# Verify zone has matching NPC within interaction range
 	var zid: String = ps.zone_id

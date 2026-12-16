@@ -11,7 +11,8 @@
     "ambient": "#b8b0a8",
     "spawn_tile": [18, 15],
     "portals": [
-      {"pos": [18, 4], "target_zone": "ashen_outskirts", "target_pos": [20, 32], "label": "To Ashen Outskirts (Lv 1-4)"}
+      {"pos": [18, 4], "target_zone": "ashen_outskirts", "target_pos": [20, 32], "label": "To Ashen Outskirts (Lv 1-4)"},
+      {"pos": [18, 9], "target_zone": "__rift_portal__", "target_pos": [18, 9], "label": "Rift Obelisk (Procedural Dungeon)", "type": "rift"}
     ],
     "npcs": [
       {"id": "npc_quest", "name": "Marshal Vance", "role": "quest", "pos": [13, 12], "title": "Quest Master"},

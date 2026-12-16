@@ -73,6 +73,12 @@ func handle_interact(world: MMOServerWorld, ps: MMOPlayerState) -> void:
 		var p_world := Vector2((float(pp[0]) + 0.5) * tp_px, (float(pp[1]) + 0.5) * tp_px)
 		if (p_world - pos).length() <= 34.0:
 			var tz: String = str(pt["target_zone"])
+			if tz == "__rift_portal__":
+				world.emit_event({"type": "open_rift", "peer_id": ps.peer_id, "daily_seed": RiftManager.get_daily_rift_seed()})
+				return
+			if tz == "__rift_next__":
+				world.rift_mgr.handle_rift_portal_interact(world, ps)
+				return
 			var tp: Array = pt["target_pos"]
 			ps.zone_id = tz
 			ps.pos = Vector2((float(tp[0]) + 0.5) * tp_px, (float(tp[1]) + 0.5) * tp_px)

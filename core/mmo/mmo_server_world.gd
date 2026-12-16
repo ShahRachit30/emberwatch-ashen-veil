@@ -30,6 +30,7 @@ var loot_sys: LootSystem = LootSystem.new()
 var monster_sys: MonsterAISystem = MonsterAISystem.new()
 var ally_sys: AllyAISystem = AllyAISystem.new()
 var npc_sys: NpcSystem = NpcSystem.new()
+var rift_mgr: RiftManager = RiftManager.new()
 
 
 func initialize(p_data: GameData, seed_val: int = 4242, with_ai_allies: bool = true) -> void:
@@ -50,6 +51,7 @@ func initialize(p_data: GameData, seed_val: int = 4242, with_ai_allies: bool = t
 	_peer_snap_history.clear()
 	_peer_snap_seq.clear()
 	_peer_ack_seq.clear()
+	rift_mgr.clear()
 
 	for zdef_v in data.zones_list:
 		var zdef: Dictionary = zdef_v
@@ -157,6 +159,7 @@ func unregister_player(peer_id: int) -> void:
 		var ps: MMOPlayerState = players[peer_id]
 		var nm: String = ps.player_name
 		players.erase(peer_id)
+		rift_mgr.cleanup_empty_instances(self)
 		emit_event({"type": "chat", "zone_id": "all", "sender": "SYSTEM", "text": "%s left the realm." % nm})
 
 
@@ -259,7 +262,6 @@ func handle_npc_action(peer_id: int, act: Variant, enforce_distance: bool = true
 
 
 func step(delta: float) -> Array:
-	pending_events.clear()
 	world_time += delta
 
 	_step_players(delta)
@@ -268,6 +270,7 @@ func step(delta: float) -> Array:
 	combat_sys.step_projectiles(self, delta)
 	combat_sys.step_telegraphs(self, delta)
 	loot_sys.step_loot_bags(self, delta)
+	rift_mgr.cleanup_empty_instances(self)
 
 	var out: Array = pending_events.duplicate(true)
 	pending_events.clear()
@@ -349,6 +352,8 @@ func build_full_snapshot(zone_id: String, viewer_peer_id: int) -> Dictionary:
 	full["full"] = 1
 	full["q"] = seq
 	full["t"] = int(round(world_time * 1000.0))
+	if zone_id.begins_with("rift_") and zones.has(zone_id):
+		full["zone_data"] = zones[zone_id]
 	_push_peer_history(viewer_peer_id, full)
 	return full
 
@@ -447,6 +452,23 @@ func build_zone_snapshot(zone_id: String, viewer_peer_id: int, apply_interest: b
 	var me_data: Dictionary = {}
 	if players.has(viewer_peer_id):
 		var me: MMOPlayerState = players[viewer_peer_id]
+		var inst: RiftManager.RiftInstance = rift_mgr.get_instance_for_player(me)
+		if inst != null and not inst.finished_ended:
+			var cur_fl := 1
+			for fl_v in inst.floor_zones.keys():
+				if str(inst.floor_zones[fl_v]) == me.zone_id:
+					cur_fl = int(fl_v)
+					break
+			me.rift_summary = {
+				"active": true,
+				"seed": inst.seed,
+				"daily": inst.is_daily,
+				"floor": cur_fl,
+				"floor_count": inst.floor_count,
+				"revives_left": inst.revives_left,
+			}
+		else:
+			me.rift_summary = {}
 		me_data = me.to_me_dict()
 
 	return {

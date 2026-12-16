@@ -15,6 +15,12 @@ static func get_title_font() -> Font:
 	return sf
 
 
+static func get_mono_font() -> Font:
+	var sf := SystemFont.new()
+	sf.font_names = PackedStringArray(["Consolas", "Courier New", "DejaVu Sans Mono", "monospace"])
+	return sf
+
+
 static func ascii_bar(val: int, max_val: int, width: int = 12) -> String:
 	var m: int = maxi(1, max_val)
 	var ratio: float = clampf(float(val) / float(m), 0.0, 1.0)

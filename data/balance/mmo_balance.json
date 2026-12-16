@@ -81,5 +81,14 @@
     "reconcile_snap_threshold_px": 28.0,
     "reconcile_hard_snap_px": 96.0,
     "reconcile_blend_rate": 14.0
+  },
+  "rifts": {
+    "min_floors": 5,
+    "max_floors": 10,
+    "default_floors": 5,
+    "max_revives_per_run": 3,
+    "partial_reward_pct": 0.5,
+    "completion_bonus_gold_per_floor": 35,
+    "completion_bonus_xp_per_floor": 45
   }
 }

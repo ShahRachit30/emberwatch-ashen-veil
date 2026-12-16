@@ -101,6 +101,27 @@ func handle_npc_action(world: MMOServerWorld, peer_id: int, act: Variant, enforc
 			ps.class_id = cid
 			core.class_id = cid
 			core.stats.set_base(world.data.classes[cid].get("stats", {}))
+		"enter_rift":
+			var req_seed: int = int(d.get("seed", 0))
+			var req_floors: int = int(d.get("floors", 5))
+			var is_daily: bool = bool(d.get("daily", false))
+			world.rift_mgr.enter_rift(world, ps, req_seed, req_floors, is_daily)
+		"leave_rift":
+			if not ps.rift_instance_id.is_empty():
+				var hub_def: Dictionary = world.zones["emberwatch_hub"]["def"]
+				var sp: Array = hub_def.get("spawn_tile", [18, 15])
+				ps.rift_instance_id = ""
+				ps.zone_id = "emberwatch_hub"
+				ps.pos = Vector2((float(sp[0]) + 0.5) * MMOServerWorld.TILE_PX, (float(sp[1]) + 0.5) * MMOServerWorld.TILE_PX)
+				world.rift_mgr.cleanup_empty_instances(world)
+				world.emit_event({"type": "zone_changed", "peer_id": ps.peer_id, "zone_id": "emberwatch_hub"})
+		"join_party":
+			var code: String = ServerGuard.sanitize_player_name(str(d.get("party_code", "")), peer_id, 12)
+			ps.party_id = "party_" + code.to_lower()
+			world.emit_event({"type": "chat", "zone_id": "all", "peer_id": ps.peer_id, "sender": "PARTY", "text": "Joined party '%s'." % code})
+		"leave_party":
+			ps.party_id = ""
+			world.emit_event({"type": "chat", "zone_id": "all", "peer_id": ps.peer_id, "sender": "PARTY", "text": "Left party (playing solo)."})
 		_:
 			return false
 	StatusSystem.recompute_player_derived(ps)

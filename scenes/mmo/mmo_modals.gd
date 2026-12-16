@@ -303,8 +303,51 @@ static func open_party_modal(hud: MMOHud, zone_id: String, players_arr: Array[MM
 	vb.add_child(hdr)
 
 	var net_lbl := Label.new()
-	net_lbl.text = "Mode: %s | Zone: %s" % [("Host (Port %d)" % NetworkManager.host_port) if NetworkManager.is_authority() else ("Connected to %s" % NetworkManager.server_url if NetworkManager.transport_kind == NetworkManager.TransportKind.WEBSOCKET else ("Connected to %s:%d" % [NetworkManager.join_address, NetworkManager.host_port])), zone_id]
+	var p_tag := str(me_data.get("party_id", ""))
+	net_lbl.text = "Mode: %s | Zone: %s | Party: %s" % [
+		("Host (Port %d)" % NetworkManager.host_port) if NetworkManager.is_authority() else ("Connected to %s" % NetworkManager.server_url if NetworkManager.transport_kind == NetworkManager.TransportKind.WEBSOCKET else ("Connected to %s:%d" % [NetworkManager.join_address, NetworkManager.host_port])),
+		zone_id,
+		p_tag if not p_tag.is_empty() else "Solo",
+	]
+	net_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vb.add_child(net_lbl)
+
+	var party_row := HBoxContainer.new()
+	party_row.add_theme_constant_override("separation", 6)
+	var code_in := LineEdit.new()
+	code_in.placeholder_text = "Party Code (e.g. ALPHA)"
+	code_in.custom_minimum_size = Vector2(0, 48)
+	code_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	party_row.add_child(code_in)
+	var join_p_btn := Button.new()
+	join_p_btn.text = "Join Party"
+	join_p_btn.custom_minimum_size = Vector2(104, 48)
+	join_p_btn.pressed.connect(func() -> void:
+		if not code_in.text.strip_edges().is_empty():
+			hud.npc_action_requested.emit({"kind": "join_party", "party_code": code_in.text.strip_edges()})
+			hud.close_modals()
+	)
+	party_row.add_child(join_p_btn)
+	var leave_p_btn := Button.new()
+	leave_p_btn.text = "Solo"
+	leave_p_btn.custom_minimum_size = Vector2(72, 48)
+	leave_p_btn.pressed.connect(func() -> void:
+		hud.npc_action_requested.emit({"kind": "leave_party"})
+		hud.close_modals()
+	)
+	party_row.add_child(leave_p_btn)
+	vb.add_child(party_row)
+
+	var rift_d: Dictionary = me_data.get("rift", {})
+	if bool(rift_d.get("active", false)):
+		var exit_rift_btn := Button.new()
+		exit_rift_btn.text = "Leave Active Rift (Return to Hub)"
+		exit_rift_btn.custom_minimum_size = Vector2(0, 48)
+		exit_rift_btn.pressed.connect(func() -> void:
+			hud.npc_action_requested.emit({"kind": "leave_rift"})
+			hud.close_modals()
+		)
+		vb.add_child(exit_rift_btn)
 
 	var plist := Label.new()
 	var lines: Array[String] = []
@@ -330,3 +373,119 @@ static func open_party_modal(hud: MMOHud, zone_id: String, players_arr: Array[MM
 	close_b.custom_minimum_size = Vector2(0, 48)
 	close_b.pressed.connect(hud.close_modals)
 	vb.add_child(close_b)
+
+
+static func open_rift_modal(hud: MMOHud, daily_seed: int, me_data: Dictionary) -> void:
+	hud.close_modals()
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -310
+	panel.offset_right = 310
+	panel.offset_top = -220
+	panel.offset_bottom = 220
+	hud.modal_layer.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+
+	var hdr := Label.new()
+	hdr.text = "SHATTERED RIFT OBELISK"
+	hdr.add_theme_font_size_override("font_size", 18)
+	vb.add_child(hdr)
+
+	var p_tag := str(me_data.get("party_id", ""))
+	var info := Label.new()
+	info.text = "Co-op Procedural Dungeons (5–10 Floors, Depth-Scaled Loot & Boss)\nParty Instance: %s" % (p_tag if not p_tag.is_empty() else "Solo (Join same Party Code in [P] to run together)")
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	vb.add_child(info)
+
+	var floor_row := HBoxContainer.new()
+	var fl_lbl := Label.new()
+	fl_lbl.text = "Floors (5–10):"
+	fl_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	floor_row.add_child(fl_lbl)
+	var fl_spin := SpinBox.new()
+	fl_spin.min_value = 5
+	fl_spin.max_value = 10
+	fl_spin.value = 5
+	fl_spin.custom_minimum_size = Vector2(120, 48)
+	floor_row.add_child(fl_spin)
+	vb.add_child(floor_row)
+
+	var daily_btn := Button.new()
+	daily_btn.text = "ENTER DAILY RIFT (UTC Seed: %d)" % daily_seed
+	daily_btn.custom_minimum_size = Vector2(0, 50)
+	daily_btn.pressed.connect(func() -> void:
+		hud.npc_action_requested.emit({"kind": "enter_rift", "daily": true, "seed": daily_seed, "floors": int(fl_spin.value)})
+		hud.close_modals()
+	)
+	vb.add_child(daily_btn)
+
+	var man_row := HBoxContainer.new()
+	man_row.add_theme_constant_override("separation", 8)
+	var seed_in := LineEdit.new()
+	seed_in.text = "12345"
+	seed_in.placeholder_text = "Custom Seed (digits)"
+	seed_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_in.custom_minimum_size = Vector2(0, 48)
+	man_row.add_child(seed_in)
+	var man_btn := Button.new()
+	man_btn.text = "Enter Seeded Rift"
+	man_btn.custom_minimum_size = Vector2(160, 48)
+	man_btn.pressed.connect(func() -> void:
+		var sv: int = int(seed_in.text) if seed_in.text.is_valid_int() else abs(seed_in.text.hash())
+		hud.npc_action_requested.emit({"kind": "enter_rift", "daily": false, "seed": sv, "floors": int(fl_spin.value)})
+		hud.close_modals()
+	)
+	man_row.add_child(man_btn)
+	vb.add_child(man_row)
+
+	var cb := Button.new()
+	cb.text = "Close"
+	cb.custom_minimum_size = Vector2(0, 48)
+	cb.pressed.connect(hud.close_modals)
+	vb.add_child(cb)
+
+
+static func open_rift_result_modal(hud: MMOHud, ev: Dictionary) -> void:
+	hud.close_modals()
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -280
+	panel.offset_right = 280
+	panel.offset_top = -170
+	panel.offset_bottom = 170
+	hud.modal_layer.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+
+	var victory := bool(ev.get("victory", false))
+	var hdr := Label.new()
+	hdr.text = "RIFT CONQUERED!" if victory else "EJECTED FROM THE RIFT"
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_override("font", DungeonTheme.get_title_font())
+	hdr.add_theme_font_size_override("font_size", 22)
+	hdr.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35) if victory else Color(0.96, 0.38, 0.32))
+	vb.add_child(hdr)
+
+	var body := Label.new()
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD
+	body.text = "Seed: %d\nFloors Reached: %d | Revives Used: %d\nRewards Kept: +%d Gold, +%d XP" % [
+		int(ev.get("seed", 0)),
+		int(ev.get("floors_cleared", 1)),
+		int(ev.get("revives_used", 0)),
+		int(ev.get("reward_gold", 0)),
+		int(ev.get("reward_xp", 0)),
+	]
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(body)
+
+	var cb := Button.new()
+	cb.text = "Return to Emberwatch"
+	cb.custom_minimum_size = Vector2(0, 48)
+	cb.pressed.connect(hud.close_modals)
+	vb.add_child(cb)

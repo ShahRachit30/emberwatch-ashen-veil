@@ -175,7 +175,11 @@ func sync_state(
 	var zdef: Dictionary = built_zones.get(zone_id, {}).get("def", {})
 	if my_p != null:
 		_unit_name_lbl.text = "%s  [Lv.%d %s]" % [my_p.player_name, my_p.level, my_p.class_id.capitalize()]
-		_unit_zone_lbl.text = "%s — %s" % [str(zdef.get("name", "")), str(zdef.get("subtitle", ""))]
+		var rift_info: Dictionary = me_data.get("rift", {})
+		if bool(rift_info.get("active", false)):
+			_unit_zone_lbl.text = "RIFT Fl.%d/%d | Seed: %d | Revives: %d" % [int(rift_info.get("floor", 1)), int(rift_info.get("floor_count", 5)), int(rift_info.get("seed", 0)), int(rift_info.get("revives_left", 0))]
+		else:
+			_unit_zone_lbl.text = "%s — %s" % [str(zdef.get("name", "")), str(zdef.get("subtitle", ""))]
 		_hp_bar.max_value = my_p.max_hp
 		_hp_bar.value = my_p.hp
 		_hp_lbl.text = "HP: %d / %d" % [my_p.hp, my_p.max_hp]

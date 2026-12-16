@@ -274,6 +274,15 @@ func damage_player(world: MMOServerWorld, ps: MMOPlayerState, raw_dmg: int, sour
 
 
 func kill_player(world: MMOServerWorld, ps: MMOPlayerState, source_name: String) -> void:
+	if not ps.rift_instance_id.is_empty():
+		var handled: bool = world.rift_mgr.on_player_died(world, ps)
+		if handled:
+			var r_inst := world.rift_mgr.get_instance_for_player(ps)
+			if r_inst != null and not r_inst.finished_ended:
+				ps.alive = false
+				ps.respawn_timer = 2.5
+				ps.cast_timer = 0.0
+			return
 	ps.alive = false
 	var combat_cfg: Dictionary = world.data.mmo_balance.get("combat", {})
 	ps.respawn_timer = float(combat_cfg.get("respawn_delay_sec", 3.0))
@@ -285,6 +294,8 @@ func kill_player(world: MMOServerWorld, ps: MMOPlayerState, source_name: String)
 
 
 func respawn_player_at_hub(world: MMOServerWorld, ps: MMOPlayerState) -> void:
+	if not ps.rift_instance_id.is_empty() and world.rift_mgr.respawn_player_in_rift(world, ps):
+		return
 	var hub_def: Dictionary = world.zones["emberwatch_hub"]["def"]
 	var sp: Array = hub_def.get("spawn_tile", [18, 15])
 	ps.zone_id = "emberwatch_hub"

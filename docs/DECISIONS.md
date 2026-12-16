@@ -41,3 +41,12 @@
 2. **Touch Controls Visibility & Handedness**:
    - `SettingsService.touch_controls_mode` supports `"auto"` (active on `DisplayServer.is_touchscreen_available()`), `"on"`, and `"off"` so desktop testers can preview mobile controls without rebuilding.
    - Left-handed mode mirrors the virtual joystick and action cluster cleanly without breaking keyboard/mouse input.
+
+## Phase 5: Seeded Procedural Rift Dungeons & Classic Mode
+
+1. **Rift Integration & Dynamic Zone Sync**:
+   - Reused `DungeonGenerator.generate_floor`, `FloorValidator`, and `RngStreams` via `RiftManager` (`core/mmo/rift_manager.gd`) to build 5–10 floor instanced co-op dungeons entered from Emberwatch Citadel's Rift Obelisk (`[18, 9]`).
+   - Dynamic Rift zone grids/layouts are embedded inside the reliable `zone_data` payload of `build_full_snapshot` upon floor entry/descent so clients reuse the same `TileMapLayer`, `MinimapCanvas`, and prediction collision paths without extra RPC schemas.
+
+2. **Classic Turn-Based Mode**:
+   - Kept the original turn-based ASCII roguelike (`core/turn/`, `scenes/dungeon/`, `services/game_session.gd`) live and exposed it via the **"Classic Roguelike (Turn-Based)"** button on `TitleScreen` rather than sidelining it into `legacy/`.

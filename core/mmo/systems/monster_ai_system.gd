@@ -216,6 +216,7 @@ func kill_monster(world: MMOServerWorld, m: MMOMonsterState, killer_peer_id: int
 			ps.core.kills += 1
 
 	world.loot_sys.drop_loot_bag(world, zid, m.pos, gold_gain, m.depth, m.is_elite, m.is_boss)
+	world.rift_mgr.on_monster_killed(world, m)
 
 	if m.is_boss:
 		var nm: String = killer_name if not killer_name.is_empty() else "Heroes"

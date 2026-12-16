@@ -73,9 +73,30 @@ func _show_title() -> void:
 	_clear_screen()
 	var ts: TitleScreen = load("res://scenes/title/title_screen.tscn").instantiate()
 	ts.enter_mmo_world_requested.connect(_show_mmo_world)
+	ts.enter_classic_roguelike_requested.connect(_show_classic_dungeon)
 	ts.open_settings_requested.connect(_open_settings)
 	add_child(ts)
 	_current_screen = ts
+
+
+func _show_classic_dungeon(class_id: String, seed_val: int = 0) -> void:
+	_clear_screen()
+	GameSession.start_new_run(seed_val, class_id)
+	var ds: DungeonScreen = load("res://scenes/dungeon/dungeon_screen.tscn").instantiate()
+	ds.open_settings_requested.connect(_open_settings)
+	ds.run_ended_requested.connect(_show_classic_death)
+	add_child(ds)
+	_current_screen = ds
+
+
+func _show_classic_death(summary: Dictionary, class_id: String) -> void:
+	_clear_screen()
+	var dth: DeathScreen = load("res://scenes/death/death_screen.tscn").instantiate()
+	dth.setup(summary, class_id)
+	dth.retry_same_seed_requested.connect(func(s: int, cid: String) -> void: _show_classic_dungeon(cid, s))
+	dth.return_to_title_requested.connect(_show_title)
+	add_child(dth)
+	_current_screen = dth
 
 
 func _show_mmo_world() -> void:

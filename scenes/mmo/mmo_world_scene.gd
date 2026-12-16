@@ -150,7 +150,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_snapshot_received(snap: Dictionary) -> void:
-	var zdata: Dictionary = _built_zones.get(_current_zone_id, {})
+	if snap.has("zone_data"):
+		var zd: Dictionary = snap["zone_data"]
+		var r_zid := str(zd.get("id", snap.get("zone_id", "")))
+		if not r_zid.is_empty():
+			_built_zones[r_zid] = zd
+	var zdata: Dictionary = _built_zones.get(str(snap.get("zone_id", _current_zone_id)), _built_zones.get(_current_zone_id, {}))
 	var player_cfg: Dictionary = GameSession.data.mmo_balance.get("player", {})
 	var applied: bool = _client_net.ingest_packet(snap, net_session.local_peer_id(), float(Time.get_ticks_msec()), zdata, player_cfg)
 	if not applied:
@@ -207,6 +212,10 @@ func _on_events_received(events: Array) -> void:
 				AudioBus.play_sfx("step")
 			"open_npc":
 				hud.open_npc_modal(str(ev["role"]), str(ev["name"]), _me_data, true)
+			"open_rift":
+				MMOModals.open_rift_modal(hud, int(ev.get("daily_seed", RiftManager.get_daily_rift_seed())), _me_data)
+			"rift_ended":
+				MMOModals.open_rift_result_modal(hud, ev)
 
 
 func _find_local_player() -> MMOPlayerState:

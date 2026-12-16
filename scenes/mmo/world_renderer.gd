@@ -433,6 +433,8 @@ func _rebuild_zone_tilemaps(zone_id: String) -> void:
 					_prop_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(1, 2))
 				MMOZoneBuilder.TileKind.QUEST_BOARD:
 					_prop_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(2, 2))
+				MMOZoneBuilder.TileKind.CHEST:
+					_prop_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(0, 2))
 
 	if _canvas_mod != null:
 		_canvas_mod.color = Color.from_string(str(zdef.get("ambient", "#908882")), Color(0.6, 0.6, 0.6))

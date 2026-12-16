@@ -39,6 +39,9 @@ var attack_anim: float = 0.0
 var is_ai: bool = false
 var level: int = 1
 var last_acked_input_seq: int = 0
+var party_id: String = ""
+var rift_instance_id: String = ""
+var rift_summary: Dictionary = {}
 
 
 func to_snapshot() -> Dictionary:
@@ -104,6 +107,8 @@ func to_me_dict() -> Dictionary:
 		"weapon_upgrade": weapon_upgrade,
 		"armour_upgrade": armour_upgrade,
 		"quests": quests.duplicate(true),
+		"party_id": party_id,
+		"rift": rift_summary.duplicate(true),
 		"player_core": core.to_dict(),
 		"stats": core.stats.get_all(),
 	}

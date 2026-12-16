@@ -4,6 +4,7 @@ extends Control
 ## 2D Action MMORPG Title & Host/Join Server Lobby.
 
 signal enter_mmo_world_requested
+signal enter_classic_roguelike_requested(class_id: String, custom_seed: int)
 signal open_settings_requested
 
 var _name_input: LineEdit
@@ -240,6 +241,15 @@ func _build_ui() -> void:
 	set_btn.custom_minimum_size = Vector2(0, 48)
 	set_btn.pressed.connect(func() -> void: open_settings_requested.emit())
 	rv.add_child(set_btn)
+
+	var classic_btn := Button.new()
+	classic_btn.text = "CLASSIC ROGUELIKE (TURN-BASED)"
+	classic_btn.custom_minimum_size = Vector2(0, 48)
+	classic_btn.pressed.connect(func() -> void:
+		AudioBus.play_sfx("step")
+		enter_classic_roguelike_requested.emit(_selected_class, 0)
+	)
+	rv.add_child(classic_btn)
 	cols.add_child(right_panel)
 
 
