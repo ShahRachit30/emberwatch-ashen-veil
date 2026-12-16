@@ -14,6 +14,16 @@ var ui_scale: float = 1.0
 var left_handed: bool = false
 var hard_mode_unidentified: bool = false
 var dither_enabled: bool = true
+var touch_controls_mode: String = "auto" # auto, on, off
+var quality_preset: String = "high" # low, medium, high
+
+
+func is_touch_controls_enabled() -> bool:
+	if touch_controls_mode == "on":
+		return true
+	if touch_controls_mode == "off":
+		return false
+	return DisplayServer.is_touchscreen_available()
 
 
 func _ready() -> void:
@@ -41,6 +51,8 @@ func save_settings() -> void:
 		"left_handed": left_handed,
 		"hard_mode_unidentified": hard_mode_unidentified,
 		"dither_enabled": dither_enabled,
+		"touch_controls_mode": touch_controls_mode,
+		"quality_preset": quality_preset,
 	}
 	var tmp := SETTINGS_PATH + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -68,3 +80,7 @@ func load_settings() -> void:
 	left_handed = bool(d.get("left_handed", false))
 	hard_mode_unidentified = bool(d.get("hard_mode_unidentified", false))
 	dither_enabled = bool(d.get("dither_enabled", true))
+	var tc := str(d.get("touch_controls_mode", "auto"))
+	touch_controls_mode = tc if tc in ["auto", "on", "off"] else "auto"
+	var qp := str(d.get("quality_preset", "high"))
+	quality_preset = qp if qp in ["low", "medium", "high"] else "high"

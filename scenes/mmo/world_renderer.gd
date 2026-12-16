@@ -1,12 +1,13 @@
 class_name WorldRenderer
 extends SubViewportContainer
 
-## Renders the pixel-art 2D dungeon/zone world, entities, telegraphs, VFX, and camera light.
+## Renders the 2D zone via cached TileMapLayers, pooled Sprite2Ds, and an overlay canvas for bars/VFX.
 
 const TILE_PX := MMOZoneBuilder.TILE_PX
 
 var built_zones: Dictionary = {}
 var current_zone_id: String = "emberwatch_hub"
+var _tilemap_zone_id: String = ""
 var local_peer_id: int = 1
 var local_time: float = 0.0
 
@@ -26,12 +27,16 @@ var _mobs_tex: Texture2D
 var _world_viewport: SubViewport
 var _world_root: Node2D
 var _canvas_mod: CanvasModulate
-var _world_canvas: WorldCanvas
+var _floor_tilemap: TileMapLayer
+var _prop_tilemap: TileMapLayer
+var _entities_root: Node2D
+var _sprite_pool: Array[Sprite2D] = []
+var _overlay_canvas: OverlayCanvas
 var _camera: Camera2D
 var _player_light: PointLight2D
 
 
-class WorldCanvas extends Node2D:
+class OverlayCanvas extends Node2D:
 	var owner_ren: WorldRenderer
 	var font: Font
 
@@ -43,59 +48,7 @@ class WorldCanvas extends Node2D:
 		var zdata: Dictionary = owner_ren.built_zones.get(owner_ren.current_zone_id, {})
 		if zdata.is_empty():
 			return
-		var w: int = int(zdata["width"])
-		var h: int = int(zdata["height"])
-		var grid: PackedInt32Array = zdata["grid"]
 		var zdef: Dictionary = zdata["def"]
-		var floor_style := str(zdef.get("floor_style", "cobble"))
-		var wall_style := str(zdef.get("wall_style", "citadel"))
-
-		var floor_col_idx := 1
-		if floor_style == "crypt": floor_col_idx = 2
-		elif floor_style == "fungal": floor_col_idx = 3
-		elif floor_style == "obsidian": floor_col_idx = 4
-
-		var wall_col_idx := 0
-		if wall_style == "ruin": wall_col_idx = 1
-		elif wall_style == "moss": wall_col_idx = 2
-		elif wall_style == "obsidian": wall_col_idx = 3
-
-		var cam_pos := owner_ren._camera.position
-		var cx := int(cam_pos.x / TILE_PX)
-		var cy := int(cam_pos.y / TILE_PX)
-		var min_x := maxi(0, cx - 18)
-		var max_x := mini(w - 1, cx + 18)
-		var min_y := maxi(0, cy - 12)
-		var max_y := mini(h - 1, cy + 12)
-
-		var ttex := owner_ren._tiles_tex
-		for y in range(min_y, max_y + 1):
-			for x in range(min_x, max_x + 1):
-				var kind: int = grid[y * w + x]
-				var dst := Rect2(x * TILE_PX, y * TILE_PX, TILE_PX, TILE_PX)
-				var f_idx := floor_col_idx
-				if kind == MMOZoneBuilder.TileKind.ROAD:
-					f_idx = 6
-				elif kind == MMOZoneBuilder.TileKind.CARPET:
-					f_idx = 7
-				elif kind == MMOZoneBuilder.TileKind.WATER:
-					f_idx = 5
-				draw_texture_rect_region(ttex, dst, Rect2(f_idx * 16, 0, 16, 16))
-
-				match kind:
-					MMOZoneBuilder.TileKind.WALL:
-						draw_texture_rect_region(ttex, dst, Rect2(wall_col_idx * 16, 16, 16, 16))
-					MMOZoneBuilder.TileKind.PILLAR:
-						draw_texture_rect_region(ttex, dst, Rect2(4 * 16, 16, 16, 16))
-					MMOZoneBuilder.TileKind.BRAZIER:
-						draw_texture_rect_region(ttex, dst, Rect2(5 * 16, 16, 16, 16))
-					MMOZoneBuilder.TileKind.PORTAL:
-						var pulse := 0.8 + sin(owner_ren.local_time * 5.0) * 0.2
-						draw_texture_rect_region(ttex, dst, Rect2(6 * 16, 16, 16, 16), Color(1, 1, 1, pulse))
-					MMOZoneBuilder.TileKind.ANVIL:
-						draw_texture_rect_region(ttex, dst, Rect2(1 * 16, 32, 16, 16))
-					MMOZoneBuilder.TileKind.QUEST_BOARD:
-						draw_texture_rect_region(ttex, dst, Rect2(2 * 16, 32, 16, 16))
 
 		for pt_v in zdef.get("portals", []):
 			var pt: Dictionary = pt_v
@@ -110,8 +63,6 @@ class WorldCanvas extends Node2D:
 			draw_arc(tg.pos, tg.radius, 0.0, TAU, 28, col, 1.5)
 
 		for bag in owner_ren.parsed_loot_bags:
-			var dst := Rect2(bag.pos.x - 10, bag.pos.y - 10, 20, 20)
-			draw_texture_rect_region(ttex, dst, Rect2(0, 32, 16, 16))
 			if bag.has_item:
 				draw_circle(bag.pos + Vector2(0, -10), 2.5, Color(1.0, 0.85, 0.35, 0.95))
 
@@ -119,20 +70,11 @@ class WorldCanvas extends Node2D:
 			var npc: Dictionary = npc_v
 			var np: Array = npc["pos"]
 			var npos := Vector2((float(np[0]) + 0.5) * TILE_PX, (float(np[1]) + 0.5) * TILE_PX)
-			var n_idx := 0 if str(npc["role"]) == "quest" else (1 if str(npc["role"]) == "vendor" else 2)
-			var frame := n_idx * 2 + (int(owner_ren.local_time * 2.0) % 2)
-			draw_texture_rect_region(owner_ren._chars_tex, Rect2(npos.x - 12, npos.y - 15, 24, 24), Rect2(frame * 24, 4 * 24, 24, 24))
 			draw_string(font, npos + Vector2(-48, -18), str(npc["name"]), HORIZONTAL_ALIGNMENT_CENTER, 96, 8, Color(0.98, 0.88, 0.45, 1.0))
 			draw_string(font, npos + Vector2(-48, -10), "<%s>" % str(npc["title"]), HORIZONTAL_ALIGNMENT_CENTER, 96, 7, Color(0.76, 0.76, 0.72, 0.9))
 
 		for m in owner_ren.parsed_monsters:
-			var flip: bool = m.facing < 0
 			var sz: float = 34.0 if m.is_boss else (28.0 if m.is_elite else 24.0)
-			var spr := _mob_sprite_coord(m.def_id, int(m.anim_t) % 2)
-			var dst := Rect2(m.pos.x - sz * 0.5, m.pos.y - sz * 0.65, sz, sz)
-			if flip:
-				dst = Rect2(m.pos.x + sz * 0.5, m.pos.y - sz * 0.65, -sz, sz)
-			draw_texture_rect_region(owner_ren._mobs_tex, dst, Rect2(spr.x * 24, spr.y * 24, 24, 24))
 			var bar_w: float = 36.0 if m.is_boss else 24.0
 			var hp_pct := clampf(float(m.hp) / maxf(1.0, float(m.max_hp)), 0.0, 1.0)
 			var bx := m.pos.x - bar_w * 0.5
@@ -148,23 +90,6 @@ class WorldCanvas extends Node2D:
 		for p in owner_ren.parsed_players:
 			if not p.alive:
 				continue
-			var flip: bool = p.facing < 0
-			var row := _class_row(p.class_id)
-			var col_f := 0
-			if p.attack_anim > 0.0:
-				col_f = 6 + (int(p.anim_t * 2.0) % 2)
-			elif p.moving:
-				col_f = 2 + (int(p.anim_t) % 4)
-			else:
-				col_f = int(p.anim_t) % 2
-			var dst := Rect2(p.pos.x - 12, p.pos.y - 16, 24, 24)
-			if flip:
-				dst = Rect2(p.pos.x + 12, p.pos.y - 16, -24, 24)
-			if p.is_ai:
-				draw_texture_rect_region(owner_ren._chars_tex, dst, Rect2((6 + (int(p.anim_t) % 2)) * 24, 4 * 24, 24, 24))
-			else:
-				draw_texture_rect_region(owner_ren._chars_tex, dst, Rect2(col_f * 24, row * 24, 24, 24))
-
 			var bar_w := 26.0
 			var hp_pct := clampf(float(p.hp) / maxf(1.0, float(p.max_hp)), 0.0, 1.0)
 			var bx := p.pos.x - bar_w * 0.5
@@ -205,28 +130,6 @@ class WorldCanvas extends Node2D:
 			pcol.a = a
 			draw_string(font, pop["pos"], str(pop["text"]), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, pcol)
 
-	func _class_row(cid: String) -> int:
-		match cid:
-			"rogue": return 1
-			"arcanist": return 2
-			"berserker": return 3
-			_: return 0
-
-	func _mob_sprite_coord(def_id: String, anim_f: int) -> Vector2i:
-		match def_id:
-			"crypt_rat": return Vector2i(0 + anim_f, 0)
-			"cobweb_spinner", "mycelial_lurker": return Vector2i(2 + anim_f, 0)
-			"sepulchre_hound", "gloom_jackal", "abyss_hound": return Vector2i(4 + anim_f, 0)
-			"hollow_thrall", "tomb_stalker", "crypt_vampire": return Vector2i(0 + anim_f, 1)
-			"rusted_sentinel", "iron_golem_shard": return Vector2i(2 + anim_f, 1)
-			"ossuary_brute", "sanctum_reaver": return Vector2i(4 + anim_f, 1)
-			"slinger_goblin", "crossbow_ghoul", "dread_arbalester": return Vector2i(0 + anim_f, 2)
-			"bone_acolyte", "plague_shaman", "void_cantor": return Vector2i(2 + anim_f, 2)
-			"cinder_imp", "ash_cultist": return Vector2i(4 + anim_f, 2)
-			"rot_warden_boss": return Vector2i(0 + anim_f, 3)
-			"ashen_archon_boss": return Vector2i(2 + anim_f, 3)
-			_: return Vector2i(4 + anim_f, 3)
-
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -259,8 +162,25 @@ func setup(p_built_zones: Dictionary) -> void:
 	_canvas_mod.color = Color(0.72, 0.70, 0.68, 1.0)
 	_world_root.add_child(_canvas_mod)
 
-	_world_canvas = WorldCanvas.new(self)
-	_world_root.add_child(_world_canvas)
+	var tileset := _build_tileset()
+	var tm_scale := float(TILE_PX) / 16.0
+	_floor_tilemap = TileMapLayer.new()
+	_floor_tilemap.tile_set = tileset
+	_floor_tilemap.scale = Vector2(tm_scale, tm_scale)
+	_floor_tilemap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_world_root.add_child(_floor_tilemap)
+
+	_prop_tilemap = TileMapLayer.new()
+	_prop_tilemap.tile_set = tileset
+	_prop_tilemap.scale = Vector2(tm_scale, tm_scale)
+	_prop_tilemap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_world_root.add_child(_prop_tilemap)
+
+	_entities_root = Node2D.new()
+	_world_root.add_child(_entities_root)
+
+	_overlay_canvas = OverlayCanvas.new(self)
+	_world_root.add_child(_overlay_canvas)
 
 	_player_light = PointLight2D.new()
 	_player_light.texture = _build_torch_light()
@@ -273,14 +193,36 @@ func setup(p_built_zones: Dictionary) -> void:
 	_camera.zoom = Vector2(2.0, 2.0)
 	_world_root.add_child(_camera)
 
+	apply_quality_preset(SettingsService.quality_preset)
+	_rebuild_zone_tilemaps(current_zone_id)
+
+
+func apply_quality_preset(preset: String) -> void:
+	if _world_viewport == null:
+		return
+	match preset:
+		"low":
+			_world_viewport.size = Vector2i(832, 468)
+			_camera.zoom = Vector2(1.3, 1.3)
+			if _player_light != null: _player_light.visible = false
+			if _canvas_mod != null: _canvas_mod.visible = false
+		"medium":
+			_world_viewport.size = Vector2i(1088, 612)
+			_camera.zoom = Vector2(1.7, 1.7)
+			if _player_light != null: _player_light.visible = true
+			if _canvas_mod != null: _canvas_mod.visible = true
+		_:
+			_world_viewport.size = Vector2i(1280, 720)
+			_camera.zoom = Vector2(2.0, 2.0)
+			if _player_light != null: _player_light.visible = true
+			if _canvas_mod != null: _canvas_mod.visible = true
+
 
 func apply_sampled_world(sampled: Dictionary, my_id: int, zone_id: String) -> void:
 	local_peer_id = my_id
-	if current_zone_id != zone_id:
+	if current_zone_id != zone_id or _tilemap_zone_id != zone_id:
 		current_zone_id = zone_id
-		var zdef: Dictionary = built_zones.get(current_zone_id, {}).get("def", {})
-		if _canvas_mod != null:
-			_canvas_mod.color = Color.from_string(str(zdef.get("ambient", "#908882")), Color(0.6, 0.6, 0.6))
+		_rebuild_zone_tilemaps(zone_id)
 	parsed_players = sampled["players"]
 	parsed_monsters = sampled["monsters"]
 	parsed_projectiles = sampled["projectiles"]
@@ -290,7 +232,10 @@ func apply_sampled_world(sampled: Dictionary, my_id: int, zone_id: String) -> vo
 
 func apply_snapshot(snap: Dictionary, my_id: int) -> void:
 	local_peer_id = my_id
-	current_zone_id = str(snap.get("zone_id", current_zone_id))
+	var zid := str(snap.get("zone_id", current_zone_id))
+	if current_zone_id != zid or _tilemap_zone_id != zid:
+		current_zone_id = zid
+		_rebuild_zone_tilemaps(zid)
 	parsed_players.clear()
 	for p_d in snap.get("players", []):
 		parsed_players.append(MMOPlayerState.from_snapshot(p_d as Dictionary))
@@ -306,10 +251,6 @@ func apply_snapshot(snap: Dictionary, my_id: int) -> void:
 	parsed_loot_bags.clear()
 	for b_d in snap.get("loot_bags", []):
 		parsed_loot_bags.append(MMOLootBagState.from_snapshot(b_d as Dictionary))
-
-	var zdef: Dictionary = built_zones.get(current_zone_id, {}).get("def", {})
-	if _canvas_mod != null:
-		_canvas_mod.color = Color.from_string(str(zdef.get("ambient", "#908882")), Color(0.6, 0.6, 0.6))
 
 
 func add_popup(pos: Vector2, text: String, col: Color, ttl: float) -> void:
@@ -337,12 +278,13 @@ func step_render(delta: float, p_local_time: float, my_player: MMOPlayerState) -
 
 	if my_player != null:
 		_camera.position = _camera.position.lerp(my_player.pos, clampf(delta * 12.0, 0.0, 1.0))
-		if _player_light != null:
+		if _player_light != null and _player_light.visible:
 			_player_light.position = my_player.pos
 			_player_light.energy = 1.15 + sin(local_time * 8.0) * 0.05
 
-	if _world_canvas != null:
-		_world_canvas.queue_redraw()
+	_sync_sprite_pool()
+	if _overlay_canvas != null:
+		_overlay_canvas.queue_redraw()
 
 
 func screen_to_world(mpos: Vector2, screen_size: Vector2) -> Vector2:
@@ -352,6 +294,172 @@ func screen_to_world(mpos: Vector2, screen_size: Vector2) -> Vector2:
 	var normalized: Vector2 = mpos / screen_size
 	var vp_pt: Vector2 = normalized * vp_size
 	return _camera.position + (vp_pt - vp_size * 0.5) / _camera.zoom
+
+
+func _sync_sprite_pool() -> void:
+	var used: int = 0
+	var zdef: Dictionary = built_zones.get(current_zone_id, {}).get("def", {})
+
+	for bag in parsed_loot_bags:
+		var s := _next_sprite(used)
+		used += 1
+		s.texture = _tiles_tex
+		s.region_rect = Rect2(0, 32, 16, 16)
+		s.position = bag.pos
+		s.scale = Vector2(1.25, 1.25)
+		s.flip_h = false
+
+	for npc_v in zdef.get("npcs", []):
+		var npc: Dictionary = npc_v
+		var np: Array = npc["pos"]
+		var npos := Vector2((float(np[0]) + 0.5) * TILE_PX, (float(np[1]) + 0.5) * TILE_PX)
+		var n_idx := 0 if str(npc["role"]) == "quest" else (1 if str(npc["role"]) == "vendor" else 2)
+		var frame := n_idx * 2 + (int(local_time * 2.0) % 2)
+		var s := _next_sprite(used)
+		used += 1
+		s.texture = _chars_tex
+		s.region_rect = Rect2(frame * 24, 4 * 24, 24, 24)
+		s.position = npos + Vector2(0, -3)
+		s.scale = Vector2.ONE
+		s.flip_h = false
+
+	for m in parsed_monsters:
+		var sz: float = 34.0 if m.is_boss else (28.0 if m.is_elite else 24.0)
+		var anim_f: int = (int(local_time * 3.0) % 2) if m.aggro.is_empty() else (int(m.anim_t) % 2)
+		var spr := _mob_sprite_coord(m.def_id, anim_f)
+		var s := _next_sprite(used)
+		used += 1
+		s.texture = _mobs_tex
+		s.region_rect = Rect2(spr.x * 24, spr.y * 24, 24, 24)
+		s.position = m.pos + Vector2(0, -sz * 0.15)
+		s.scale = Vector2(sz / 24.0, sz / 24.0)
+		s.flip_h = m.facing < 0
+
+	for p in parsed_players:
+		if not p.alive:
+			continue
+		var s := _next_sprite(used)
+		used += 1
+		s.texture = _chars_tex
+		s.position = p.pos + Vector2(0, -4)
+		s.scale = Vector2.ONE
+		s.flip_h = p.facing < 0
+		if p.is_ai:
+			s.region_rect = Rect2((6 + (int(p.anim_t) % 2)) * 24, 4 * 24, 24, 24)
+		else:
+			var row := _class_row(p.class_id)
+			var col_f := 0
+			if p.attack_anim > 0.0:
+				col_f = 6 + (int(p.anim_t * 2.0) % 2)
+			elif p.moving:
+				col_f = 2 + (int(p.anim_t) % 4)
+			else:
+				col_f = int(local_time * 2.0) % 2
+			s.region_rect = Rect2(col_f * 24, row * 24, 24, 24)
+
+	for i in range(used, _sprite_pool.size()):
+		_sprite_pool[i].visible = false
+
+
+func _next_sprite(idx: int) -> Sprite2D:
+	while _sprite_pool.size() <= idx:
+		var sp := Sprite2D.new()
+		sp.region_enabled = true
+		sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_entities_root.add_child(sp)
+		_sprite_pool.append(sp)
+	var out: Sprite2D = _sprite_pool[idx]
+	out.visible = true
+	return out
+
+
+func _build_tileset() -> TileSet:
+	var ts := TileSet.new()
+	ts.tile_size = Vector2i(16, 16)
+	var src := TileSetAtlasSource.new()
+	src.texture = _tiles_tex
+	src.texture_region_size = Vector2i(16, 16)
+	for r in range(3):
+		for c in range(8):
+			src.create_tile(Vector2i(c, r))
+	ts.add_source(src, 0)
+	return ts
+
+
+func _rebuild_zone_tilemaps(zone_id: String) -> void:
+	_tilemap_zone_id = zone_id
+	if _floor_tilemap == null or _prop_tilemap == null:
+		return
+	_floor_tilemap.clear()
+	_prop_tilemap.clear()
+	var zdata: Dictionary = built_zones.get(zone_id, {})
+	if zdata.is_empty():
+		return
+	var w: int = int(zdata["width"])
+	var h: int = int(zdata["height"])
+	var grid: PackedInt32Array = zdata["grid"]
+	var zdef: Dictionary = zdata["def"]
+	var floor_style := str(zdef.get("floor_style", "cobble"))
+	var wall_style := str(zdef.get("wall_style", "citadel"))
+
+	var floor_col := 1
+	if floor_style == "crypt": floor_col = 2
+	elif floor_style == "fungal": floor_col = 3
+	elif floor_style == "obsidian": floor_col = 4
+
+	var wall_col := 0
+	if wall_style == "ruin": wall_col = 1
+	elif wall_style == "moss": wall_col = 2
+	elif wall_style == "obsidian": wall_col = 3
+
+	for y in range(h):
+		for x in range(w):
+			var k: int = grid[y * w + x]
+			var fc := floor_col
+			if k == MMOZoneBuilder.TileKind.ROAD: fc = 6
+			elif k == MMOZoneBuilder.TileKind.CARPET: fc = 7
+			elif k == MMOZoneBuilder.TileKind.WATER: fc = 5
+			_floor_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(fc, 0))
+			match k:
+				MMOZoneBuilder.TileKind.WALL:
+					_prop_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(wall_col, 1))
+				MMOZoneBuilder.TileKind.PILLAR:
+					_prop_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(4, 1))
+				MMOZoneBuilder.TileKind.BRAZIER:
+					_prop_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(5, 1))
+				MMOZoneBuilder.TileKind.PORTAL:
+					_prop_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(6, 1))
+				MMOZoneBuilder.TileKind.ANVIL:
+					_prop_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(1, 2))
+				MMOZoneBuilder.TileKind.QUEST_BOARD:
+					_prop_tilemap.set_cell(Vector2i(x, y), 0, Vector2i(2, 2))
+
+	if _canvas_mod != null:
+		_canvas_mod.color = Color.from_string(str(zdef.get("ambient", "#908882")), Color(0.6, 0.6, 0.6))
+
+
+func _class_row(cid: String) -> int:
+	match cid:
+		"rogue": return 1
+		"arcanist": return 2
+		"berserker": return 3
+		_: return 0
+
+
+func _mob_sprite_coord(def_id: String, anim_f: int) -> Vector2i:
+	match def_id:
+		"crypt_rat": return Vector2i(0 + anim_f, 0)
+		"cobweb_spinner", "mycelial_lurker": return Vector2i(2 + anim_f, 0)
+		"sepulchre_hound", "gloom_jackal", "abyss_hound": return Vector2i(4 + anim_f, 0)
+		"hollow_thrall", "tomb_stalker", "crypt_vampire": return Vector2i(0 + anim_f, 1)
+		"rusted_sentinel", "iron_golem_shard": return Vector2i(2 + anim_f, 1)
+		"ossuary_brute", "sanctum_reaver": return Vector2i(4 + anim_f, 1)
+		"slinger_goblin", "crossbow_ghoul", "dread_arbalester": return Vector2i(0 + anim_f, 2)
+		"bone_acolyte", "plague_shaman", "void_cantor": return Vector2i(2 + anim_f, 2)
+		"cinder_imp", "ash_cultist": return Vector2i(4 + anim_f, 2)
+		"rot_warden_boss": return Vector2i(0 + anim_f, 3)
+		"ashen_archon_boss": return Vector2i(2 + anim_f, 3)
+		_: return Vector2i(4 + anim_f, 3)
 
 
 func _load_tex(path: String) -> Texture2D:

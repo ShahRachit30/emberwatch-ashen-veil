@@ -130,7 +130,7 @@ func _build_ui() -> void:
 		var cid := str(cls["id"])
 		var b := Button.new()
 		b.text = str(cls["name"])
-		b.custom_minimum_size = Vector2(0, 44)
+		b.custom_minimum_size = Vector2(0, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_select_class.bind(cid))
 		cls_btns.add_child(b)
@@ -172,7 +172,7 @@ func _build_ui() -> void:
 	_ai_allies_chk = CheckButton.new()
 	_ai_allies_chk.text = "Spawn Roaming AI Adventurers"
 	_ai_allies_chk.button_pressed = true
-	_ai_allies_chk.custom_minimum_size = Vector2(0, 40)
+	_ai_allies_chk.custom_minimum_size = Vector2(0, 48)
 	rv.add_child(_ai_allies_chk)
 
 	_continue_btn = Button.new()
@@ -237,7 +237,7 @@ func _build_ui() -> void:
 
 	var set_btn := Button.new()
 	set_btn.text = "SETTINGS"
-	set_btn.custom_minimum_size = Vector2(0, 42)
+	set_btn.custom_minimum_size = Vector2(0, 48)
 	set_btn.pressed.connect(func() -> void: open_settings_requested.emit())
 	rv.add_child(set_btn)
 	cols.add_child(right_panel)

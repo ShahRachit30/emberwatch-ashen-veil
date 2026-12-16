@@ -8,6 +8,9 @@ signal closed
 var _sfx_btn: CheckButton
 var _drone_btn: CheckButton
 var _haptics_btn: CheckButton
+var _left_handed_btn: CheckButton
+var _touch_opt: OptionButton
+var _quality_opt: OptionButton
 var _accent_opt: OptionButton
 
 
@@ -21,10 +24,10 @@ func _ready() -> void:
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -280
-	panel.offset_right = 280
-	panel.offset_top = -210
-	panel.offset_bottom = 210
+	panel.offset_left = -310
+	panel.offset_right = 310
+	panel.offset_top = -275
+	panel.offset_bottom = 275
 	add_child(panel)
 
 	var margin := MarginContainer.new()
@@ -35,7 +38,7 @@ func _ready() -> void:
 	panel.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 10)
 	margin.add_child(vbox)
 
 	var title := Label.new()
@@ -49,25 +52,18 @@ func _ready() -> void:
 	_sfx_btn = _make_toggle("Sound Effects", SettingsService.sfx_enabled)
 	_drone_btn = _make_toggle("Ambient Realm Drone", SettingsService.drone_enabled)
 	_haptics_btn = _make_toggle("Haptic Feedback (Mobile)", SettingsService.haptics_enabled)
+	_left_handed_btn = _make_toggle("Left-Handed Touch Layout", SettingsService.left_handed)
 
-	for b in [_sfx_btn, _drone_btn, _haptics_btn]:
+	for b in [_sfx_btn, _drone_btn, _haptics_btn, _left_handed_btn]:
 		vbox.add_child(b)
 
-	var acc_row := HBoxContainer.new()
-	var acc_lbl := Label.new()
-	acc_lbl.text = "Accent Palette (Colour-Blind)"
-	acc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	acc_row.add_child(acc_lbl)
-	_accent_opt = OptionButton.new()
-	_accent_opt.custom_minimum_size = Vector2(160, 44)
-	_accent_opt.add_item("Crimson", 0)
-	_accent_opt.add_item("Amber (Safe)", 1)
-	_accent_opt.add_item("Cyan (Safe)", 2)
-	var idx := 0 if SettingsService.accent_mode == "crimson" else (1 if SettingsService.accent_mode == "amber" else 2)
-	_accent_opt.select(idx)
+	_touch_opt = _make_option_row(vbox, "Touch Controls", ["Auto (Touch Devices)", "Always On", "Off"],
+		0 if SettingsService.touch_controls_mode == "auto" else (1 if SettingsService.touch_controls_mode == "on" else 2))
+	_quality_opt = _make_option_row(vbox, "Graphics Quality", ["Low (No Lights, 0.65x)", "Medium (0.85x)", "High (Full Lights, 1.0x)"],
+		0 if SettingsService.quality_preset == "low" else (1 if SettingsService.quality_preset == "medium" else 2))
+	_accent_opt = _make_option_row(vbox, "Accent Palette (Colour-Blind)", ["Crimson", "Amber (Safe)", "Cyan (Safe)"],
+		0 if SettingsService.accent_mode == "crimson" else (1 if SettingsService.accent_mode == "amber" else 2))
 	_accent_opt.item_selected.connect(_on_accent_changed)
-	acc_row.add_child(_accent_opt)
-	vbox.add_child(acc_row)
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -84,8 +80,24 @@ func _make_toggle(label_txt: String, initial: bool) -> CheckButton:
 	var cb := CheckButton.new()
 	cb.text = label_txt
 	cb.button_pressed = initial
-	cb.custom_minimum_size = Vector2(0, 44)
+	cb.custom_minimum_size = Vector2(0, 48)
 	return cb
+
+
+func _make_option_row(parent: VBoxContainer, label_txt: String, items: Array, selected_idx: int) -> OptionButton:
+	var row := HBoxContainer.new()
+	var lbl := Label.new()
+	lbl.text = label_txt
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(lbl)
+	var opt := OptionButton.new()
+	opt.custom_minimum_size = Vector2(210, 48)
+	for i in range(items.size()):
+		opt.add_item(str(items[i]), i)
+	opt.select(selected_idx)
+	row.add_child(opt)
+	parent.add_child(row)
+	return opt
 
 
 func _on_accent_changed(idx: int) -> void:
@@ -97,6 +109,11 @@ func _on_close() -> void:
 	SettingsService.sfx_enabled = _sfx_btn.button_pressed
 	SettingsService.drone_enabled = _drone_btn.button_pressed
 	SettingsService.haptics_enabled = _haptics_btn.button_pressed
+	SettingsService.left_handed = _left_handed_btn.button_pressed
+	var tidx: int = _touch_opt.selected
+	SettingsService.touch_controls_mode = "auto" if tidx == 0 else ("on" if tidx == 1 else "off")
+	var qidx: int = _quality_opt.selected
+	SettingsService.quality_preset = "low" if qidx == 0 else ("medium" if qidx == 1 else "high")
 	SettingsService.save_settings()
 	closed.emit()
 	queue_free()

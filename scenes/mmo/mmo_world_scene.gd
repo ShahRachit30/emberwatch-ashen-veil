@@ -13,6 +13,7 @@ var net_session: NetSession
 var renderer: WorldRenderer
 var input_ctrl: InputController
 var hud: MMOHud
+var touch_ctrl: TouchControls
 
 var _built_zones: Dictionary = {}
 var _current_zone_id: String = "emberwatch_hub"
@@ -39,6 +40,15 @@ func _ready() -> void:
 		hud.name = "MMOHud"
 		add_child(hud)
 		hud.setup(_built_zones)
+
+		touch_ctrl = TouchControls.new()
+		touch_ctrl.name = "TouchControls"
+		touch_ctrl.left_handed = SettingsService.left_handed
+		touch_ctrl.visible = SettingsService.is_touch_controls_enabled()
+		add_child(touch_ctrl)
+		# Keep modals layered above touch controls
+		move_child(hud, get_child_count() - 1)
+		SettingsService.settings_changed.connect(_on_settings_changed)
 
 		input_ctrl = InputController.new()
 		input_ctrl.name = "InputController"
@@ -83,6 +93,21 @@ func _wire_client_signals() -> void:
 	hud.open_settings_requested.connect(func() -> void: open_settings_requested.emit())
 	hud.exit_to_title_requested.connect(func() -> void: exit_to_title_requested.emit())
 
+	touch_ctrl.cast_requested.connect(func(slot: int) -> void: input_ctrl.local_cast_request = slot)
+	touch_ctrl.dash_requested.connect(func() -> void: input_ctrl.local_dash_req = true)
+	touch_ctrl.potion_requested.connect(func() -> void: input_ctrl.local_potion_req = true)
+	touch_ctrl.interact_requested.connect(func() -> void: input_ctrl.local_interact_req = true)
+
+
+func _on_settings_changed() -> void:
+	if touch_ctrl != null:
+		touch_ctrl.visible = SettingsService.is_touch_controls_enabled()
+		touch_ctrl.apply_layout(SettingsService.left_handed)
+	if hud != null:
+		hud.apply_touch_layout(SettingsService.is_touch_controls_enabled(), SettingsService.left_handed)
+	if renderer != null:
+		renderer.apply_quality_preset(SettingsService.quality_preset)
+
 
 func _physics_process(delta: float) -> void:
 	_local_time += delta
@@ -92,12 +117,19 @@ func _physics_process(delta: float) -> void:
 
 	var modal_open: bool = hud.has_modal_open()
 	var chat_focus: bool = hud.chat_input.has_focus()
+	var touch_on: bool = touch_ctrl != null and touch_ctrl.visible and not modal_open and not chat_focus
+	if touch_ctrl != null:
+		touch_ctrl.visible = SettingsService.is_touch_controls_enabled() and not modal_open
+	var touch_mv: Vector2 = touch_ctrl.move_vec if touch_on else Vector2.ZERO
+	var my_p_pre: MMOPlayerState = _find_local_player()
 	var aim_world: Vector2 = renderer.screen_to_world(get_viewport().get_mouse_position(), get_viewport_rect().size)
-	var active_mv: Vector2 = input_ctrl.read_move_vec(modal_open or chat_focus)
+	if touch_on and touch_ctrl.has_active_aim and my_p_pre != null:
+		aim_world = my_p_pre.pos + touch_ctrl.aim_dir * 140.0
+	var active_mv: Vector2 = input_ctrl.read_move_vec(modal_open or chat_focus, touch_mv)
 	var zdata: Dictionary = _built_zones.get(_current_zone_id, {})
 	var player_cfg: Dictionary = GameSession.data.mmo_balance.get("player", {})
 	_client_net.predict_local_step(delta, active_mv, zdata, player_cfg)
-	input_ctrl.poll_and_emit(delta, modal_open, chat_focus, aim_world)
+	input_ctrl.poll_and_emit(delta, modal_open, chat_focus, aim_world, touch_mv, touch_on)
 
 	var sampled: Dictionary = _client_net.sample_world(float(Time.get_ticks_msec()))
 	renderer.apply_sampled_world(sampled, net_session.local_peer_id(), _current_zone_id)
@@ -105,6 +137,10 @@ func _physics_process(delta: float) -> void:
 	var my_p: MMOPlayerState = _find_local_player()
 	renderer.step_render(delta, _local_time, my_p)
 	_sync_views()
+	if touch_ctrl != null and touch_ctrl.visible and my_p != null:
+		var skills: Array = GameSession.data.skills_by_class.get(my_p.class_id, [])
+		var cds: Array = _me_data.get("cooldowns", [0, 0, 0, 0, 0])
+		touch_ctrl.sync_cooldowns(skills, cds, my_p.mana, float(_me_data.get("dash_cd", 0.0)))
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -39,6 +39,9 @@ var _skill_buttons: Array[Button] = []
 var _dash_btn: Button
 var _pot_btn: Button
 var _interact_btn: Button
+var _hotbar_panel: PanelContainer
+var _menu_panel: PanelContainer
+var _chat_panel: PanelContainer
 var modal_layer: Control
 var _dead_banner: Label
 
@@ -49,32 +52,58 @@ class MinimapCanvas extends Control:
 	var local_peer_id: int = 1
 	var players_arr: Array[MMOPlayerState] = []
 	var monsters_arr: Array[MMOMonsterState] = []
+	var _cached_terrain_zone: String = ""
+	var _terrain_tex: ImageTexture = null
+	var _last_sig: String = ""
 
 	func _init(h: MMOHud) -> void:
 		owner_hud = h
 		custom_minimum_size = Vector2(180, 140)
 
-	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.92), true)
-		var zdata: Dictionary = owner_hud.built_zones.get(zone_id, {})
-		if zdata.is_empty():
-			return
+	func mark_if_dirty() -> void:
+		var sig_parts: Array[String] = [zone_id]
+		for p in players_arr:
+			if p.alive:
+				sig_parts.append("P%d:%d,%d" % [p.peer_id, int(p.pos.x / 6.0), int(p.pos.y / 6.0)])
+		for m in monsters_arr:
+			sig_parts.append("M%d:%d,%d" % [m.id, int(m.pos.x / 8.0), int(m.pos.y / 8.0)])
+		var sig := "|".join(sig_parts)
+		if sig != _last_sig:
+			_last_sig = sig
+			queue_redraw()
+
+	func _rebuild_terrain_cache(zdata: Dictionary) -> void:
+		_cached_terrain_zone = zone_id
 		var w: int = int(zdata["width"])
 		var h: int = int(zdata["height"])
 		var grid: PackedInt32Array = zdata["grid"]
-		var sx := size.x / float(w)
-		var sy := size.y / float(h)
-
+		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 		for y in range(h):
 			for x in range(w):
 				var k: int = grid[y * w + x]
+				var col := Color(0.05, 0.05, 0.07, 0.92)
 				if k == MMOZoneBuilder.TileKind.WALL:
-					draw_rect(Rect2(x * sx, y * sy, sx + 0.5, sy + 0.5), Color(0.32, 0.31, 0.34, 1.0), true)
+					col = Color(0.32, 0.31, 0.34, 1.0)
 				elif k == MMOZoneBuilder.TileKind.PORTAL:
-					draw_rect(Rect2(x * sx - 1, y * sy - 1, sx + 2, sy + 2), Color(0.35, 0.85, 1.0, 1.0), true)
+					col = Color(0.35, 0.85, 1.0, 1.0)
 				elif k == MMOZoneBuilder.TileKind.ROAD:
-					draw_rect(Rect2(x * sx, y * sy, sx + 0.5, sy + 0.5), Color(0.18, 0.16, 0.14, 1.0), true)
+					col = Color(0.18, 0.16, 0.14, 1.0)
+				img.set_pixel(x, y, col)
+		_terrain_tex = ImageTexture.create_from_image(img)
 
+	func _draw() -> void:
+		var zdata: Dictionary = owner_hud.built_zones.get(zone_id, {})
+		if zdata.is_empty():
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.92), true)
+			return
+		if _cached_terrain_zone != zone_id or _terrain_tex == null:
+			_rebuild_terrain_cache(zdata)
+		draw_texture_rect(_terrain_tex, Rect2(Vector2.ZERO, size), false)
+
+		var w: int = int(zdata["width"])
+		var h: int = int(zdata["height"])
+		var sx := size.x / float(w)
+		var sy := size.y / float(h)
 		var zdef: Dictionary = zdata["def"]
 		for npc_v in zdef.get("npcs", []):
 			var npc: Dictionary = npc_v
@@ -140,7 +169,8 @@ func sync_state(
 	_minimap.local_peer_id = my_id
 	_minimap.players_arr = players_arr
 	_minimap.monsters_arr = monsters_arr
-	_minimap.queue_redraw()
+	_minimap.mark_if_dirty()
+	MMOModals.refresh_open_inventory(self, me_data)
 
 	var zdef: Dictionary = built_zones.get(zone_id, {}).get("def", {})
 	if my_p != null:
@@ -288,15 +318,15 @@ func _build_widgets() -> void:
 	mv.add_child(_quest_hud_lbl)
 	add_child(map_panel)
 
-	var chat_panel := PanelContainer.new()
-	chat_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	chat_panel.offset_left = 12
-	chat_panel.offset_right = 340
-	chat_panel.offset_top = -175
-	chat_panel.offset_bottom = -12
+	_chat_panel = PanelContainer.new()
+	_chat_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_chat_panel.offset_left = 12
+	_chat_panel.offset_right = 340
+	_chat_panel.offset_top = -175
+	_chat_panel.offset_bottom = -12
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 4)
-	chat_panel.add_child(cv)
+	_chat_panel.add_child(cv)
 	_chat_lbl = Label.new()
 	_chat_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_chat_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -305,7 +335,7 @@ func _build_widgets() -> void:
 	cv.add_child(_chat_lbl)
 	chat_input = LineEdit.new()
 	chat_input.placeholder_text = "Press Enter to chat..."
-	chat_input.custom_minimum_size = Vector2(0, 32)
+	chat_input.custom_minimum_size = Vector2(0, 48)
 	chat_input.text_submitted.connect(func(txt: String) -> void:
 		chat_input.text = ""
 		chat_input.release_focus()
@@ -313,17 +343,17 @@ func _build_widgets() -> void:
 			chat_submitted.emit(txt)
 	)
 	cv.add_child(chat_input)
-	add_child(chat_panel)
+	add_child(_chat_panel)
 
-	var hotbar_panel := PanelContainer.new()
-	hotbar_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hotbar_panel.offset_left = -280
-	hotbar_panel.offset_right = 280
-	hotbar_panel.offset_top = -104
-	hotbar_panel.offset_bottom = -12
+	_hotbar_panel = PanelContainer.new()
+	_hotbar_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_hotbar_panel.offset_left = -280
+	_hotbar_panel.offset_right = 280
+	_hotbar_panel.offset_top = -104
+	_hotbar_panel.offset_bottom = -12
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 4)
-	hotbar_panel.add_child(hv)
+	_hotbar_panel.add_child(hv)
 
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 5)
@@ -367,42 +397,47 @@ func _build_widgets() -> void:
 	_xp_bar.add_child(_xp_lbl)
 	_xp_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hv.add_child(_xp_bar)
-	add_child(hotbar_panel)
+	add_child(_hotbar_panel)
 
-	var menu_panel := PanelContainer.new()
-	menu_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	menu_panel.offset_left = -310
-	menu_panel.offset_right = -12
-	menu_panel.offset_top = -66
-	menu_panel.offset_bottom = -12
+	_menu_panel = PanelContainer.new()
+	_menu_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_menu_panel.offset_left = -336
+	_menu_panel.offset_right = -12
+	_menu_panel.offset_top = -72
+	_menu_panel.offset_bottom = -12
 	var mrow := HBoxContainer.new()
 	mrow.add_theme_constant_override("separation", 6)
-	menu_panel.add_child(mrow)
+	_menu_panel.add_child(mrow)
 	var bag_btn := Button.new()
 	bag_btn.text = "Bag [I]"
+	bag_btn.custom_minimum_size = Vector2(72, 48)
 	bag_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag_btn.add_theme_font_size_override("font_size", 12)
 	bag_btn.pressed.connect(func() -> void: get_parent().call("_open_inventory_modal"))
 	mrow.add_child(bag_btn)
 	var quest_btn := Button.new()
 	quest_btn.text = "Quests [L]"
+	quest_btn.custom_minimum_size = Vector2(76, 48)
 	quest_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quest_btn.add_theme_font_size_override("font_size", 12)
 	quest_btn.pressed.connect(func() -> void: get_parent().call("_open_quest_modal"))
 	mrow.add_child(quest_btn)
 	var party_btn := Button.new()
 	party_btn.text = "Online [P]"
+	party_btn.custom_minimum_size = Vector2(76, 48)
 	party_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	party_btn.add_theme_font_size_override("font_size", 12)
 	party_btn.pressed.connect(func() -> void: get_parent().call("_open_party_modal"))
 	mrow.add_child(party_btn)
 	var menu_btn := Button.new()
 	menu_btn.text = "Menu"
+	menu_btn.custom_minimum_size = Vector2(68, 48)
 	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_btn.add_theme_font_size_override("font_size", 12)
 	menu_btn.pressed.connect(func() -> void: open_settings_requested.emit())
 	mrow.add_child(menu_btn)
-	add_child(menu_panel)
+	add_child(_menu_panel)
+	apply_touch_layout(SettingsService.is_touch_controls_enabled(), SettingsService.left_handed)
 
 	var brand_lbl := Label.new()
 	brand_lbl.text = "EMBERWATCH: ASHEN VEIL"
@@ -439,3 +474,34 @@ func _build_widgets() -> void:
 	modal_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	modal_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(modal_layer)
+
+
+func apply_touch_layout(touch_on: bool, _left_handed: bool) -> void:
+	if _hotbar_panel != null:
+		_hotbar_panel.visible = not touch_on
+	if _menu_panel != null:
+		if touch_on:
+			_menu_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+			_menu_panel.offset_left = -168
+			_menu_panel.offset_right = 168
+			_menu_panel.offset_top = 110
+			_menu_panel.offset_bottom = 170
+		else:
+			_menu_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+			_menu_panel.offset_left = -336
+			_menu_panel.offset_right = -12
+			_menu_panel.offset_top = -72
+			_menu_panel.offset_bottom = -12
+	if _chat_panel != null:
+		if touch_on:
+			_chat_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			_chat_panel.offset_left = 12
+			_chat_panel.offset_right = 302
+			_chat_panel.offset_top = 148
+			_chat_panel.offset_bottom = 290
+		else:
+			_chat_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+			_chat_panel.offset_left = 12
+			_chat_panel.offset_right = 340
+			_chat_panel.offset_top = -175
+			_chat_panel.offset_bottom = -12

@@ -31,3 +31,13 @@
 
 2. **WebSocket + ENet Transport Abstraction**:
    - `NetworkManager` auto-selects `WebSocketMultiplayerPeer` on Web (`OS.has_feature("web")`) and supports switching between `ENetMultiplayerPeer` (UDP) and WebSocket URLs (`ws://` / `wss://`) in both the lobby (`TitleScreen`) and dedicated server (`--ws`).
+
+## Phase 4: Android Touch Controls & Mobile UX
+
+1. **`TileMapLayer` Scale & Batched `Sprite2D` Pool**:
+   - Ground and prop tiles (`16x16` atlas regions in `rpg_tiles.png`) use two `TileMapLayer` nodes scaled by `TILE_PX / 16.0` (`1.5x`) and rebuilt only on zone change instead of redrawing tile loops per frame in GDScript.
+   - Characters, monsters, NPCs, and loot bags render via a reusable `Sprite2D` node pool; `OverlayCanvas` draws only telegraphs, HP/cast bars, VFX rings, and combat text.
+
+2. **Touch Controls Visibility & Handedness**:
+   - `SettingsService.touch_controls_mode` supports `"auto"` (active on `DisplayServer.is_touchscreen_available()`), `"on"`, and `"off"` so desktop testers can preview mobile controls without rebuilding.
+   - Left-handed mode mirrors the virtual joystick and action cluster cleanly without breaking keyboard/mouse input.
