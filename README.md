@@ -1,38 +1,36 @@
-# Emberwatch: Ashen Veil — 2D Pixel-Art Action MMORPG
+# Emberwatch: Ashen Veil — Co-op 2D Action RPG & Procedural Rifts
 
-A real-time **2D Pixel-Art Action MMORPG** built in **Godot 4 (GDScript)** featuring authoritative local/LAN multiplayer, 4 interconnected world zones, 4 playable classes with 5 real-time skills each, aggro/leashing AI, boss cast bars & AoE telegraphs, NPC quests, gear upgrading, Backpack Tetris synergies, and optional roaming AI adventurers.
-
----
-
-## Features
-
-- **Real-Time 2D Action Combat**: Smooth 8-directional movement, cursor-aimed basic attacks, projectiles, melee cleave arcs, ground AoEs, buffs, dash-strikes, dodge rolls with brief i-frames, and status effects (`burn`, `bleed`, `poison`, `stun`, `slow`, `weakness`).
-- **4 Playable Classes (5 Skills Each)**:
-  - **Torch Warden** — Armoured sentinel with Shield Bash, Ember Halo, Iron Bastion, and Torch Lance.
-  - **Gutter Stalker** — High-mobility assassin with Arterial Cut, Fan of Knives, Shadow Veil, and Shadowstep.
-  - **Ember Scholar** — Ranged pyromancer with Cinder Bolt, Pyre Pillar, Entropy Nova, Astral Ward, and Meteor Volley.
-  - **Ashbound Cleaver** — Heavy bruiser with Iron Cleave, Whirlwind, Seismic Leap, Blood Frenzy, and Splitting Throw.
-- **4 Interconnected World Zones**:
-  1. **Emberwatch Citadel** — Safe hub town with Quest Master *Marshal Vance*, Blacksmith *Forge-Wife Mara*, Class Trainer *Vesper the Exile*, and North Gate portal.
-  2. **Ashen Outskirts** *(Lv 1–4)* — Open PvE hunting grounds and patrolling packs.
-  3. **Fungal Catacombs** *(Lv 4–7)* — Dungeon raid zone guarded by **The Marrow Warden** (2-phase World Boss).
-  4. **Abyssal Sanctum** *(Lv 7–10)* — Endgame zone ruled by **Malakor, Ashen Archon** (2-phase Raid Boss).
-- **Authoritative LAN / Local Multiplayer (`ENetMultiplayerPeer`)**:
-  - Host a listen server (solo with optional roaming AI adventurers, or open to LAN friends) and join from another client via IP & port (`7777`).
-  - Live world snapshots, zone-aware combat/VFX sync, multiplayer chat (`Enter`), and atomic JSON character saves (`user://mmo_character.json`).
-- **RPG Progression & Economy**:
-  - Quest chain with XP, Gold, and Rare gear rewards.
-  - Physical loot bag drops with randomized rarities and affixes (`24` monster types, `82` base items, `64` affixes, `28` perks).
-  - Blacksmith gear reforging (`+1` to `+5` weapons & armour), potion vendor, and class switching.
-- **Data-Driven Core & Test Suite**:
-  - Pure GDScript core (`core/`), shared JSON balance tables (`data/`), Python combat balance simulator (`tools/python_prototype/sim.py`), and a 240-assertion headless Godot test suite (`tests/run_tests.gd`).
+A real-time **2D Pixel-Art Co-op Action RPG** built in **Godot 4 (GDScript)** featuring authoritative multiplayer (ENet UDP & WebSocket), 4 interconnected world zones, **Seeded Procedural Rift Dungeons** (5–10 floors with Daily UTC seeds & party instances), **Classic Turn-Based ASCII Roguelike** mode, **Backpack Tetris** synergies, Level 20 talents, Blacksmith gem socketing, and full **Android touch controls**.
 
 ---
 
-## Prerequisites
+## Media & Screenshots (`docs/media/`)
 
-- **Godot Engine 4.3+** (Standard, non-.NET — tested on **Godot 4.8**)
-- **Python 3.10+** *(optional, only needed to run the balance simulator or regenerate pixel-art/WAV assets; uses standard library only)*
+| Welcome Screen | Class Lobby & Server Browser |
+| :---: | :---: |
+| ![Welcome Screen](docs/media/welcome_screen.png) | ![Title Lobby](docs/media/title_lobby.png) |
+
+| Emberwatch Citadel (World & Touch HUD) | Touch Backpack Tetris |
+| :---: | :---: |
+| ![Emberwatch Citadel](docs/media/emberwatch_citadel.png) | ![Backpack Tetris](docs/media/backpack_tetris.png) |
+
+| Classic Turn-Based ASCII Roguelike | Gameplay Preview GIF |
+| :---: | :---: |
+| ![Classic Roguelike](docs/media/classic_roguelike.png) | *Add `docs/media/gameplay_preview.gif` here (`tools/media_capture.gd` / screen capture)* |
+
+---
+
+## Game Modes
+
+1. **2D Action RPG Co-op Realm (Host / Dedicated Server / Join)**
+   - **4 Classes (5 Skills Each)**: Torch Warden, Gutter Stalker, Ember Scholar, and Ashbound Cleaver.
+   - **4 Interconnected Zones**: Emberwatch Citadel (safe hub), Ashen Outskirts *(Lv 1–4)*, Fungal Catacombs *(Lv 4–7)*, and Abyssal Sanctum *(Lv 7–10)*.
+   - **Progression**: Level cap **20**, Talent choices every 2 levels, **16 quests** (multi-step Ember story chain + repeatable bounties), **32 monster types**, Blacksmith reforging (`+1`..`+5`) & **Runic Gem Socketing** (`Ruby Shard`, `Onyx Ward`, `Sapphire Spark`).
+2. **Seeded Procedural Rift Dungeons *(New)***
+   - Enter the **Rift Obelisk** in Emberwatch Citadel (`[18, 9]`) solo or as a shared **Party Code**.
+   - Play the **Daily Rift** *(UTC `YYYYMMDD` seed)* or enter any manual seed (`5`–`10` floors), featuring depth-scaled monsters, Final-Floor Boss guardians, **3 shared revives**, and a Victory / Ejection summary displaying your run seed.
+3. **Classic Roguelike Mode (Turn-Based ASCII)**
+   - Launchable directly from the Title Screen (`CLASSIC ROGUELIKE (TURN-BASED)`), powered by the shared deterministic core (`core/turn/`, `core/gen/`, `FloorValidator`).
 
 ---
 
@@ -42,83 +40,105 @@ A real-time **2D Pixel-Art Action MMORPG** built in **Godot 4 (GDScript)** featu
 
 ```bash
 git clone https://github.com/ShahRachit30/emberwatch-ashen-veil.git
-cd "dungeon crawler"
+cd emberwatch-ashen-veil
 ```
 
-### 2. Run in Godot
+### 2. Run in Godot (4.3+ / 4.8 Standard, Non-.NET)
 
-- **Via Godot Editor**: Open Godot 4, click **Import**, select `project.godot`, and press **F5** to play.
+- **Via Godot Editor**: Open Godot 4, click **Import**, select `project.godot`, and press **F5**.
 - **Via Terminal (Windows PowerShell)**:
   ```powershell
-  # If `godot` is in your PATH:
   godot --path .
-
-  # Or using the WinGet Godot 4.8 installation path:
-  & "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.8-stable_win64.exe" --path .
+  ```
+- **Via Terminal (Linux / macOS)**:
+  ```bash
+  godot --path .
   ```
 
-### 3. Solo or LAN Multiplayer
+---
 
-- **Host (Solo or Server)**: Enter your character name, pick a class, optionally check **Spawn Roaming AI Adventurers**, and click **HOST NEW REALM**.
-- **Join (2nd Window / LAN Friend)**: Launch a second game instance, enter a different name, input the host IP (`127.0.0.1` for local testing) and port (`7777`), and click **JOIN SERVER**.
+## Controls (Desktop & Android Touch)
+
+| Action | Desktop (Keyboard / Mouse) | Android / Touch Controls (`>= 48 dp`) |
+| :--- | :--- | :--- |
+| Move | `W` `A` `S` `D` or Arrow Keys | Virtual Thumb Joystick (mirrorable via *Left-Handed*) |
+| Aim | Mouse Cursor | Drag-to-Aim zone on action half |
+| Basic Attack | Left Mouse Button | `ATK` button |
+| Class Skills 1–4 | `1`, `2`, `3`, `4` | `S1` – `S4` thumb arc buttons |
+| Dodge (i-frames) | `Space` | `DASH` button |
+| Healing Potion | `Q` | `HEAL` button |
+| Interact / Portal / Rift | `F` or `E` | `ACT` button |
+| Backpack Tetris | `I` | Tap grid items to inspect, drag-to-move (snap-to-fit), **Rotate**, **Auto-Arrange** |
+| Talents / Quests / Party | `T` / `L` / `P` | HUD Top-Center Menu Bar (`Bag`, `Talents`, `Quests`, `Online`, `Menu`) |
+| Chat / Settings | `Enter` / `Esc` | Tap chat input / `Menu` button |
+
+> On desktop devices without a touchscreen, you can preview mobile controls anytime via **Settings -> Touch Controls -> Always On**.
 
 ---
 
-## Controls
+## Multiplayer, Transport & Dedicated Server
 
-| Action | Input |
-| --- | --- |
-| Move | `W` `A` `S` `D` or Arrow Keys |
-| Basic Attack | Left Mouse Button (aimed at cursor) |
-| Class Skills | `1`, `2`, `3`, `4` |
-| Dodge Dash | `Space` |
-| Drink Healing Potion | `Q` |
-| Interact (Loot / Portal / NPC) | `F` or `E` |
-| Equipment & Backpack | `I` |
-| Quest Log | `L` |
-| Online Roster & Leave | `P` |
-| World Chat | `Enter` |
-| Settings | `Esc` |
+- **Desktop / Android**: Connects over **`ENetMultiplayerPeer`** (UDP port `7777` by default). Enter host IP & port in the Lobby.
+- **Web (`HTML5`) / URL Relay**: Automatically uses **`WebSocketMultiplayerPeer`** (also toggleable on desktop via **Use WebSocket Server URL**) supporting `ws://` and `wss://` URLs.
+- **Run Headless Dedicated Server** (zero UI, rate-limited & hardened via `ServerGuard`):
+  ```bash
+  # ENet (Desktop / Android clients)
+  godot --headless --path . -- --server --port=7777
+
+  # WebSocket (Web browser clients)
+  godot --headless --path . -- --server --port=7777 --ws
+  ```
+  See [docs/DEDICATED_SERVER.md](docs/DEDICATED_SERVER.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full details.
 
 ---
 
-## Project Structure
+## Android & Web Builds
 
-```text
-.
-├── assets/                 # Procedural 2D pixel-art tileset/spritesheets, custom gothic font & WAV SFX
-├── core/                   # Pure GDScript simulation (MMO server world, combat, loot, inventory, gen)
-├── data/                   # JSON data tables (classes, skills, zones, quests, monsters, items, affixes, perks)
-├── entities/               # Runtime Actor, Player, Monster, ItemInstance models
-├── scenes/                 # Welcome, Server Lobby, 2D MMORPG World, Inventory, Settings, Main controller
-├── services/               # Autoloads: NetworkManager, GameSession, SaveService, SettingsService, AudioBus
-├── shaders/                # CRT scanline/glitch, 1-bit dither, and vignette shaders
-├── tests/                  # Headless unit, determinism, MMO simulation, and generator fuzz tests
-├── tools/                  # Python asset generators & Phase 0 balance simulator
-├── export_presets.cfg      # Preconfigured Android & Web export presets
-├── project.godot           # Godot 4 project configuration
-├── requirements.txt        # Python tooling dependencies note
-└── LICENSE                 # MIT License
-```
+- **Android Debug APK** (Landscape, `arm64-v8a`, `INTERNET` enabled in `export_presets.cfg`):
+  ```bash
+  godot --headless --path . --import --quit
+  godot --headless --path . --export-debug "Android" build/android/emberwatch_ashen_veil.apk
+  ```
+  See [docs/ANDROID_TEST_CHECKLIST.md](docs/ANDROID_TEST_CHECKLIST.md) for SDK/keystore setup and on-device QA checklist.
+- **Web Build (`HTML5`)**:
+  ```bash
+  godot --headless --path . --import --quit
+  godot --headless --path . --export-release "Web" build/web/index.html
+  ```
 
 ---
 
 ## Testing & Tooling
 
-- **Run Godot Headless Test Suite** (`240 assertions` covering combat math, inventory synergies, determinism, save roundtrips, MMO server simulation, and 200-floor generator fuzzing):
-  ```powershell
-  godot_console --headless --path . --script res://tests/run_tests.gd
-  ```
-- **Run Python Balance Simulator**:
+- **Headless Test Suite (`351` assertions across combat, Tetris inventory, server hardening, delta loss simulation, Rift determinism, and 500-seed fuzz)**:
+  - **Windows (PowerShell)**:
+    ```powershell
+    godot --headless --path . --script res://tests/run_tests.gd
+    ```
+  - **Linux / macOS**:
+    ```bash
+    godot --headless --path . --script res://tests/run_tests.gd
+    ```
+- **Python Balance & Rift Simulator** *(see [docs/BALANCE_REPORT.md](docs/BALANCE_REPORT.md))*:
   ```bash
   python tools/python_prototype/sim.py
   ```
-- **Regenerate Pixel-Art Sprites, Title Font & SFX**:
+- **Regenerate Screenshots (`docs/media/`)**:
   ```bash
-  python tools/generate_mmorpg_assets.py
-  python tools/generate_title_font.py
-  python tools/generate_assets.py
+  godot --path . -- --capture-media
   ```
+
+---
+
+## Documentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Layer architecture & client–server network diagram
+- [docs/DEDICATED_SERVER.md](docs/DEDICATED_SERVER.md) — Headless `--server` flags, firewall & WebSocket proxy guide
+- [docs/PERF.md](docs/PERF.md) — Measured delta-snapshot bandwidth (`13.0 KB/s` @ 20 Hz per client)
+- [docs/BALANCE_REPORT.md](docs/BALANCE_REPORT.md) — Tuned scaling parameters & 1,000-seed Rift win rates (`12.2%`)
+- [docs/ANDROID_TEST_CHECKLIST.md](docs/ANDROID_TEST_CHECKLIST.md) — Android SDK steps & device test checklist
+- [docs/DECISIONS.md](docs/DECISIONS.md) — Phase-by-phase engineering decision log
+- [CHANGELOG.md](CHANGELOG.md) — Release history
 
 ---
 

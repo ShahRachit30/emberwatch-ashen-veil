@@ -18,6 +18,9 @@ func _ready() -> void:
 	SettingsService.settings_changed.connect(_apply_theme)
 	_apply_theme()
 	_show_welcome()
+	if args.has("--capture-media") or all_args.has("--capture-media"):
+		var cap := MediaCapture.new(self)
+		add_child(cap)
 
 
 func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStringArray) -> void:

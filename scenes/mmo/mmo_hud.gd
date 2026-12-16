@@ -497,13 +497,13 @@ func apply_touch_layout(touch_on: bool, _left_handed: bool) -> void:
 	if _menu_panel != null:
 		if touch_on:
 			_menu_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-			_menu_panel.offset_left = -168
-			_menu_panel.offset_right = 168
-			_menu_panel.offset_top = 110
-			_menu_panel.offset_bottom = 170
+			_menu_panel.offset_left = -205
+			_menu_panel.offset_right = 205
+			_menu_panel.offset_top = 34
+			_menu_panel.offset_bottom = 96
 		else:
 			_menu_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-			_menu_panel.offset_left = -336
+			_menu_panel.offset_left = -410
 			_menu_panel.offset_right = -12
 			_menu_panel.offset_top = -72
 			_menu_panel.offset_bottom = -12
@@ -512,8 +512,8 @@ func apply_touch_layout(touch_on: bool, _left_handed: bool) -> void:
 			_chat_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 			_chat_panel.offset_left = 12
 			_chat_panel.offset_right = 302
-			_chat_panel.offset_top = 148
-			_chat_panel.offset_bottom = 290
+			_chat_panel.offset_top = 186
+			_chat_panel.offset_bottom = 328
 		else:
 			_chat_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 			_chat_panel.offset_left = 12

@@ -215,17 +215,17 @@ func apply_quality_preset(preset: String) -> void:
 		return
 	match preset:
 		"low":
-			_world_viewport.size = Vector2i(832, 468)
-			_camera.zoom = Vector2(1.3, 1.3)
+			stretch_shrink = 2
+			_camera.zoom = Vector2(1.0, 1.0)
 			if _player_light != null: _player_light.visible = false
 			if _canvas_mod != null: _canvas_mod.visible = false
 		"medium":
-			_world_viewport.size = Vector2i(1088, 612)
-			_camera.zoom = Vector2(1.7, 1.7)
+			stretch_shrink = 1
+			_camera.zoom = Vector2(2.0, 2.0)
 			if _player_light != null: _player_light.visible = true
 			if _canvas_mod != null: _canvas_mod.visible = true
 		_:
-			_world_viewport.size = Vector2i(1280, 720)
+			stretch_shrink = 1
 			_camera.zoom = Vector2(2.0, 2.0)
 			if _player_light != null: _player_light.visible = true
 			if _canvas_mod != null: _canvas_mod.visible = true

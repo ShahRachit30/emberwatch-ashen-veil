@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+env:
+  GODOT_VERSION: "4.3"
+  GODOT_EXPORT_PRESETS_PATH: "export_presets.cfg"
+
+jobs:
+  test:
+    name: Headless Test Suite & Balance Sim
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Python Balance Simulator
+        run: python tools/python_prototype/sim.py
+
+      - name: Download Godot ${{ env.GODOT_VERSION }} Linux Headless
+        run: |
+          curl -sSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+
+      - name: Import Project & Run Headless Tests
+        run: |
+          godot --headless --path . --import --quit
+          godot --headless --path . --script res://tests/run_tests.gd
+
+      - name: Dedicated Server Boot Smoke Test
+        run: |
+          godot --headless --path . --quit-after 30 -- --server --port=17799
+
+  export-web:
+    name: Export Web Build
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot & Web Export Templates
+        run: |
+          curl -sSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          curl -sSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o templates.tpz
+          unzip -q templates.tpz
+          cp -r templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+
+      - name: Export Web Artifact
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --import --quit
+          godot --headless --path . --export-release "Web" build/web/index.html
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emberwatch-web
+          path: build/web/
+
+  export-android-unsigned:
+    name: Export Unsigned Debug Android APK
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17 & Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Download Godot & Export Templates
+        run: |
+          curl -sSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          curl -sSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o templates.tpz
+          unzip -q templates.tpz
+          cp -r templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+
+      - name: Export Debug APK
+        run: |
+          mkdir -p build/android
+          godot --headless --path . --import --quit
+          godot --headless --path . --export-debug "Android" build/android/emberwatch_ashen_veil.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emberwatch-android-debug-apk
+          path: build/android/emberwatch_ashen_veil.apk
