@@ -1,15 +1,49 @@
 extends Control
 
-## Root scene controller switching between Title/Server Lobby, 2D MMORPG World, and Settings.
+## Root scene controller switching between Welcome, Lobby, 2D MMORPG World,
+## Settings, and Headless Dedicated Server (--server).
 
 var _current_screen: Node = null
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	var all_args: PackedStringArray = OS.get_cmdline_args()
+	var is_server := args.has("--server") or all_args.has("--server")
+	if is_server:
+		_start_dedicated_server(args, all_args)
+		return
+
 	SettingsService.settings_changed.connect(_apply_theme)
 	_apply_theme()
 	_show_welcome()
+
+
+func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStringArray) -> void:
+	var port: int = int(GameSession.data.mmo_balance.get("server", {}).get("default_port", NetworkManager.DEFAULT_PORT))
+	var ai_allies: bool = true
+	for list_raw in [user_args, all_args]:
+		var list: PackedStringArray = list_raw
+		for a_idx in range(list.size()):
+			var a: String = list[a_idx]
+			if a.begins_with("--port="):
+				var p_str: String = a.substr(7)
+				if p_str.is_valid_int():
+					port = clampi(int(p_str), 1024, 65535)
+			elif a == "--no-ai-allies":
+				ai_allies = false
+
+	var err := NetworkManager.host_world(port, ai_allies)
+	if err != OK:
+		push_error("Dedicated server failed to bind port %d (err %d)" % [port, err])
+		get_tree().quit(1)
+		return
+
+	var world_sc: MMOWorldScene = load("res://scenes/mmo/mmo_world_scene.tscn").instantiate()
+	world_sc.is_dedicated_server = true
+	add_child(world_sc)
+	_current_screen = world_sc
 
 
 func _apply_theme() -> void:

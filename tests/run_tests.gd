@@ -19,6 +19,7 @@ func _init() -> void:
 	_test_save_roundtrip_determinism(data)
 	_test_end_to_end_gameplay_loop(data)
 	_test_mmo_server_world(data)
+	_test_mmo_security_and_hardening(data)
 	_test_generator_fuzz_and_perf(data)
 
 	print("\n=== TEST SUMMARY: %d assertions, %d failures ===" % [_assertions, _failures])
@@ -171,8 +172,9 @@ func _test_mmo_server_world(data: GameData) -> void:
 	var ps := mmo.register_player(1, "Tester", "warden")
 	_assert(str(ps["zone_id"]) == "emberwatch_hub", "Player spawns in Emberwatch Citadel")
 
-	# Accept quest from Marshal Vance
-	mmo.handle_npc_action(1, {"kind": "accept_quest", "quest_id": "q_rats"})
+	# Accept quest from Marshal Vance (stand next to Marshal Vance at [13, 12])
+	ps["pos"] = Vector2(13.5 * MMOZoneBuilder.TILE_PX, 12.5 * MMOZoneBuilder.TILE_PX)
+	_assert(mmo.handle_npc_action(1, {"kind": "accept_quest", "quest_id": "q_rats"}), "Quest q_rats accepted near Marshal Vance")
 	_assert(str(ps["quests"]["q_rats"]["status"]) == "active", "Quest q_rats activated")
 
 	# Move player to Ashen Outskirts portal & interact
@@ -190,6 +192,86 @@ func _test_mmo_server_world(data: GameData) -> void:
 	_assert(evs.size() >= 0, "Server step runs cleanly")
 	var snap := mmo.build_zone_snapshot("ashen_outskirts", 1)
 	_assert(snap.has("players") and snap.has("monsters") and snap.has("me"), "Zone snapshot contains players, monsters, and me data")
+
+
+func _test_mmo_security_and_hardening(data: GameData) -> void:
+	print("[6d/7] Testing Server Hardening, Validation & Malicious Input...")
+	var mmo := MMOServerWorld.new()
+	mmo.initialize(data, 4242, false)
+
+	# 1. Hello sanitization, class whitelist, duplicate rejection
+	_assert(not mmo.handle_hello_rpc(2, "BadClass", "not_a_class"), "Invalid class_id must be rejected")
+	_assert(mmo.handle_hello_rpc(2, "  Al<script>!@#_99_longname  ", "rogue"), "Valid hello registers peer 2")
+	_assert(not mmo.handle_hello_rpc(2, "Duplicate", "warden"), "Duplicate peer registration must be rejected")
+	var p2: Dictionary = mmo.players[2]
+	var pname: String = str(p2["name"])
+	_assert(pname.length() <= 16 and not pname.contains("<") and not pname.contains("!"), "Sanitized name stripped invalid chars and capped length: %s" % pname)
+	_assert(mmo.handle_hello_rpc(3, "!!!@@@", "warden"), "Empty-after-sanitize name gets fallback")
+	_assert(str(mmo.players[3]["name"]) == "Hero_3", "Fallback name should be Hero_3")
+
+	# 2. Inventory equip/use validation before mutation (no item destruction!)
+	var core2: Player = p2["core"]
+	var extra_sword := LootGenerator.create_item_by_id(mmo._alloc_id(), "iron_shortsword", data, "common", true)
+	var extra_vial := LootGenerator.create_item_by_id(mmo._alloc_id(), "small_healing_vial", data, "common", true)
+	core2.inventory.add_auto(extra_sword)
+	core2.inventory.add_auto(extra_vial)
+	var inv_count_before: int = core2.inventory.items_by_uid.size()
+	_assert(not mmo.handle_inventory_action(2, {"kind": "use", "uid": extra_sword.uid}, true), "Using a sword must fail")
+	_assert(core2.inventory.items_by_uid.has(extra_sword.uid), "Sword must remain in inventory after invalid use")
+	_assert(not mmo.handle_inventory_action(2, {"kind": "equip", "uid": extra_vial.uid}, true), "Equipping a consumable must fail")
+	_assert(core2.inventory.items_by_uid.has(extra_vial.uid), "Vial must remain in inventory after invalid equip")
+	_assert(not mmo.handle_inventory_action(2, {"kind": "equip", "uid": extra_sword.uid, "slot": "armour"}, true), "Equipping weapon into armour slot must fail")
+	_assert(core2.inventory.items_by_uid.size() == inv_count_before, "Inventory item count unchanged after invalid actions")
+
+	# 3. Input validation (NaN, Inf, aim cap, move clamp)
+	var nan_v := Vector2(NAN, 0.0)
+	var inf_v := Vector2(INF, 1.0)
+	_assert(not mmo.handle_input_rpc(2, nan_v, p2["pos"], -1, false, false, false), "NaN move_vec rejected")
+	_assert(not mmo.handle_input_rpc(2, Vector2.ZERO, inf_v, -1, false, false, false), "INF aim_pos rejected")
+	_assert(not mmo.handle_input_rpc(2, Vector2.ZERO, p2["pos"], 99, false, false, false), "Out-of-range cast_slot rejected")
+	_assert(mmo.handle_input_rpc(2, Vector2(10.0, 10.0), p2["pos"] + Vector2(9999.0, 0.0), -1, false, false, false), "Valid input accepted and clamped")
+	_assert((p2["move_vec"] as Vector2).length() <= 1.001, "move_vec clamped to <= 1")
+	_assert((p2["aim_pos"] - p2["pos"]).length() <= 421.0, "aim_pos capped to max_aim_distance_px")
+
+	# 4. NPC proximity & zone validation
+	var gold_before: int = int(p2["gold"])
+	_assert(not mmo.handle_npc_action(2, {"kind": "buy_potion"}, true, true), "Vendor action rejected when too far from Mara")
+	_assert(int(p2["gold"]) == gold_before, "Gold unchanged when NPC action rejected")
+	p2["pos"] = Vector2(23.5 * MMOZoneBuilder.TILE_PX, 12.5 * MMOZoneBuilder.TILE_PX)
+	_assert(mmo.handle_npc_action(2, {"kind": "buy_potion"}, true, true), "Vendor action succeeds next to Forge-Wife Mara")
+	_assert(int(p2["gold"]) == gold_before - 25, "Gold deducted after valid purchase")
+
+	# 5. Malicious-input dictionary fuzzing (must not crash or mutate state)
+	var p3: Dictionary = mmo.players[3]
+	var core3: Player = p3["core"]
+	var p3_gold_before: int = int(p3["gold"])
+	var p3_bag_before: int = core3.inventory.items_by_uid.size()
+	var garbage_dicts: Array = [
+		{},
+		{"kind": 12345},
+		{"kind": "equip", "uid": "not_an_int", "slot": 99},
+		{"kind": "move", "uid": -999, "x": NAN, "y": -5, "rot": "bad"},
+		{"kind": "unequip", "slot": "hacked_slot"},
+		{"kind": "use", "uid": 99999999},
+		{"kind": "accept_quest", "quest_id": 42},
+		{"kind": "turnin_quest", "quest_id": "nonexistent_quest"},
+		{"kind": "switch_class", "class_id": "__proto__"},
+		{"kind": "drop_all_items"},
+	]
+	for g in garbage_dicts:
+		_assert(not mmo.handle_inventory_action(3, g, false), "Garbage inventory dict rejected cleanly")
+		_assert(not mmo.handle_npc_action(3, g, true, false), "Garbage NPC dict rejected cleanly")
+	_assert(int(p3["gold"]) == p3_gold_before and core3.inventory.items_by_uid.size() == p3_bag_before, "Malicious payloads left peer 3 state untouched")
+
+	# 6. Rate limiter & violation kick threshold
+	var rate_hits: int = 0
+	for _i in range(20):
+		if not mmo.handle_chat_rpc(3, "spam").is_empty():
+			rate_hits += 1
+	_assert(rate_hits <= 5, "Chat rate limiter must cap burst at <=5 (got %d)" % rate_hits)
+	for _k in range(30):
+		mmo.guard.record_violation(3)
+	_assert(mmo.guard.should_kick(3), "Abusive peer exceeding violation cap must be flagged for kick")
 
 
 func _test_generator_fuzz_and_perf(data: GameData) -> void:

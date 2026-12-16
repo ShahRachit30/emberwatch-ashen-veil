@@ -4,6 +4,7 @@ extends RefCounted
 ## Pure-GDScript loader and index for JSON data tables (no Node dependencies).
 
 var balance: Dictionary = {}
+var mmo_balance: Dictionary = {}
 var monsters: Dictionary = {}
 var monsters_list: Array = []
 var items: Dictionary = {}
@@ -24,6 +25,7 @@ var zones: Dictionary = {}
 
 func load_all(base_path: String = "res://data") -> void:
 	balance = _read_json(base_path + "/balance/combat_balance.json", {})
+	mmo_balance = _read_json(base_path + "/balance/mmo_balance.json", {})
 	monsters_list = _read_json(base_path + "/monsters/monsters.json", [])
 	items_list = _read_json(base_path + "/items/items.json", [])
 	affixes_list = _read_json(base_path + "/affixes/affixes.json", [])

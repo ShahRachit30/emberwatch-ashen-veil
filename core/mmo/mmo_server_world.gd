@@ -19,12 +19,14 @@ var pending_events: Array = [] # Events to broadcast to clients
 var next_entity_id: int = 1000
 var spawn_ai_allies: bool = true
 var world_time: float = 0.0
+var guard: ServerGuard = ServerGuard.new()
 
 
 func initialize(p_data: GameData, seed_val: int = 4242, with_ai_allies: bool = true) -> void:
 	data = p_data
 	rng.seed = seed_val
 	spawn_ai_allies = with_ai_allies
+	guard.configure(data.mmo_balance)
 	zones.clear()
 	monsters.clear()
 	players.clear()
@@ -153,7 +155,8 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 
 	var p_obj := Player.new()
 	p_obj.id = peer_id
-	p_obj.actor_name = p_name if not p_name.strip_edges().is_empty() else ("Hero_%d" % peer_id)
+	var max_name_len: int = int(data.mmo_balance.get("server", {}).get("max_name_length", 16))
+	p_obj.actor_name = ServerGuard.sanitize_player_name(p_name, peer_id, max_name_len)
 	p_obj.class_id = cid
 	p_obj.stats.set_base(cls.get("stats", {}))
 	p_obj.xp_to_next = 40
@@ -237,10 +240,67 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 
 
 func unregister_player(peer_id: int) -> void:
+	guard.clear_peer(peer_id)
 	if players.has(peer_id):
 		var nm := str(players[peer_id]["name"])
 		players.erase(peer_id)
 		_emit_event({"type": "chat", "zone_id": "all", "sender": "SYSTEM", "text": "%s left the realm." % nm})
+
+
+func handle_hello_rpc(peer_id: int, raw_name: Variant, raw_class_id: Variant) -> bool:
+	var max_len: int = int(data.mmo_balance.get("server", {}).get("max_name_length", 16))
+	var res := ServerGuard.validate_hello(players, peer_id, raw_name, raw_class_id, data, max_len)
+	if not bool(res.get("ok", false)):
+		guard.record_violation(peer_id)
+		return false
+	register_player(peer_id, str(res["name"]), str(res["class_id"]), {})
+	return true
+
+
+func handle_input_rpc(
+	peer_id: int,
+	move_vec: Variant,
+	aim_pos: Variant,
+	cast_slot: Variant,
+	dash_pressed: Variant,
+	interact_pressed: Variant,
+	potion_pressed: Variant
+) -> bool:
+	if not guard.consume_rate(peer_id, "input", world_time):
+		return false
+	if not players.has(peer_id):
+		guard.record_violation(peer_id)
+		return false
+	if not (dash_pressed is bool) or not (interact_pressed is bool) or not (potion_pressed is bool):
+		guard.record_violation(peer_id)
+		return false
+	var ps: Dictionary = players[peer_id]
+	var max_aim: float = float(data.mmo_balance.get("server", {}).get("max_aim_distance_px", 420.0))
+	var vres := ServerGuard.validate_input(move_vec, aim_pos, cast_slot, ps["pos"], max_aim)
+	if not bool(vres.get("ok", false)):
+		guard.record_violation(peer_id)
+		return false
+	apply_player_input(
+		peer_id,
+		vres["move_vec"],
+		vres["aim_pos"],
+		int(vres["cast_slot"]),
+		bool(dash_pressed),
+		bool(interact_pressed),
+		bool(potion_pressed)
+	)
+	return true
+
+
+func handle_chat_rpc(peer_id: int, raw_text: Variant) -> String:
+	if not guard.consume_rate(peer_id, "chat", world_time):
+		return ""
+	if not players.has(peer_id) or not (raw_text is String):
+		guard.record_violation(peer_id)
+		return ""
+	var max_chat: int = int(data.mmo_balance.get("server", {}).get("max_chat_length", 120))
+	var clean: String = (raw_text as String).strip_edges().substr(0, max_chat)
+	return clean
 
 
 func apply_player_input(peer_id: int, move_vec: Vector2, aim_pos: Vector2, cast_slot: int, dash_pressed: bool, interact_pressed: bool, potion_pressed: bool) -> void:
@@ -1012,97 +1072,145 @@ func _use_healing_potion(ps: Dictionary) -> void:
 				return
 
 
-func handle_inventory_action(peer_id: int, act: Dictionary) -> void:
+func handle_inventory_action(peer_id: int, act: Variant, check_rate: bool = false) -> bool:
+	if check_rate and not guard.consume_rate(peer_id, "inventory", world_time):
+		return false
 	if not players.has(peer_id):
-		return
+		if check_rate:
+			guard.record_violation(peer_id)
+		return false
 	var ps: Dictionary = players[peer_id]
 	var core: Player = ps["core"]
-	var kind := str(act.get("kind", ""))
+	var vres := ServerGuard.validate_inventory_action(act, core)
+	if not bool(vres.get("ok", false)):
+		if check_rate:
+			guard.record_violation(peer_id)
+		return false
+
+	var kind := str(vres["kind"])
 	match kind:
 		"equip":
-			var uid: int = int(act.get("uid", 0))
-			var it := core.inventory.remove_item(uid)
-			if it != null and (it.slot == "weapon" or it.slot == "armour" or it.slot == "trinket"):
-				var prev := core.equip_item(it, str(act.get("slot", "")))
-				if prev != null:
-					core.inventory.add_auto(prev)
+			var uid: int = int(vres["uid"])
+			var req_slot: String = str(vres["slot"])
+			var it: ItemInstance = core.inventory.items_by_uid[uid]
+			var orig_pos: Vector2i = it.bag_pos
+			var orig_rot: int = it.rotation
+			core.inventory.remove_item(uid)
+			var prev := core.equip_item(it, req_slot)
+			if prev != null and not core.inventory.add_auto(prev):
+				# Roll back so neither item is lost if old gear cannot fit back into bag
+				var target_key := req_slot
+				if target_key.is_empty():
+					target_key = "trinket_1" if it.slot == "trinket" else it.slot
+				core.equipment[target_key] = prev
+				core.inventory.place_item(it, orig_pos, orig_rot)
+				_recompute_player_derived(ps)
+				return false
 		"unequip":
-			var slot := str(act.get("slot", ""))
+			var slot := str(vres["slot"])
 			var prev: ItemInstance = core.equipment.get(slot, null)
-			if prev != null and core.inventory.add_auto(prev):
-				core.equipment[slot] = null
+			if prev == null or not core.inventory.add_auto(prev):
+				return false
+			core.equipment[slot] = null
 		"rotate":
-			core.inventory.rotate_item(int(act.get("uid", 0)))
+			if not core.inventory.rotate_item(int(vres["uid"])):
+				return false
 		"move":
-			var it: ItemInstance = core.inventory.items_by_uid.get(int(act.get("uid", 0)), null)
-			if it != null:
-				core.inventory.place_item(it, Vector2i(int(act.get("x", 0)), int(act.get("y", 0))), int(act.get("rot", it.rotation)))
+			var it: ItemInstance = core.inventory.items_by_uid[int(vres["uid"])]
+			if not core.inventory.place_item(it, Vector2i(int(vres["x"]), int(vres["y"])), int(vres["rot"])):
+				return false
 		"auto_pack":
 			core.inventory.auto_arrange()
 		"use":
-			var uid: int = int(act.get("uid", 0))
-			var it := core.inventory.remove_item(uid)
-			if it != null and it.category == "consumable":
-				var amt: int = maxi(20, int(it.use_effect.get("amount", 25)))
-				ps["hp"] = mini(int(ps["max_hp"]), int(ps["hp"]) + amt)
-				_emit_event({"type": "combat_text", "zone_id": ps["zone_id"], "pos": ps["pos"], "text": "+%d HP" % amt, "kind": "heal"})
+			var uid: int = int(vres["uid"])
+			var it: ItemInstance = core.inventory.remove_item(uid)
+			var amt: int = maxi(20, int(it.use_effect.get("amount", 25)))
+			ps["hp"] = mini(int(ps["max_hp"]), int(ps["hp"]) + amt)
+			_emit_event({"type": "combat_text", "zone_id": ps["zone_id"], "pos": ps["pos"], "text": "+%d HP" % amt, "kind": "heal"})
 	_recompute_player_derived(ps)
+	return true
 
 
-func handle_npc_action(peer_id: int, act: Dictionary) -> void:
+func handle_npc_action(peer_id: int, act: Variant, enforce_distance: bool = true, check_rate: bool = false) -> bool:
+	if check_rate and not guard.consume_rate(peer_id, "npc", world_time):
+		return false
 	if not players.has(peer_id):
-		return
+		if check_rate:
+			guard.record_violation(peer_id)
+		return false
 	var ps: Dictionary = players[peer_id]
 	var core: Player = ps["core"]
-	var kind := str(act.get("kind", ""))
+	var npc_range: float = float(data.mmo_balance.get("server", {}).get("npc_interact_range_px", 72.0))
+	if enforce_distance:
+		var vres := ServerGuard.validate_npc_action(act, ps, zones, data, npc_range)
+		if not bool(vres.get("ok", false)):
+			if check_rate:
+				guard.record_violation(peer_id)
+			return false
+	elif not (act is Dictionary):
+		return false
+
+	var d: Dictionary = act
+	var kind := str(d.get("kind", ""))
+	var combat_cfg: Dictionary = data.mmo_balance.get("combat", {})
+	var pot_cost: int = int(combat_cfg.get("potion_cost", 25))
+	var max_upg: int = int(combat_cfg.get("max_gear_upgrade", 5))
+	var base_upg_cost: int = int(combat_cfg.get("gear_upgrade_base_cost", 40))
+
 	match kind:
 		"accept_quest":
-			var qid := str(act.get("quest_id", ""))
-			if data.quests.has(qid) and not ps["quests"].has(qid):
+			var qid := str(d.get("quest_id", ""))
+			if not data.quests.has(qid):
+				return false
+			if not ps["quests"].has(qid):
 				ps["quests"][qid] = {"status": "active", "count": 0}
-			elif ps["quests"].has(qid) and str(ps["quests"][qid]["status"]) == "available":
+			elif str(ps["quests"][qid]["status"]) == "available":
 				ps["quests"][qid]["status"] = "active"
 		"turnin_quest":
-			var qid := str(act.get("quest_id", ""))
-			if ps["quests"].has(qid) and str(ps["quests"][qid]["status"]) == "ready":
-				var qdef: Dictionary = data.quests[qid]
-				ps["quests"][qid]["status"] = "completed"
-				ps["gold"] = int(ps["gold"]) + int(qdef.get("reward_gold", 50))
-				_grant_xp(ps, int(qdef.get("reward_xp", 80)))
-				var rew_id := str(qdef.get("reward_item", ""))
-				if not rew_id.is_empty():
-					var it := LootGenerator.create_item_by_id(_alloc_id(), rew_id, data, "rare", true)
-					if it != null:
-						core.inventory.add_auto(it)
-				# Unlock next quest in chain
-				for q_entry in data.quests_list:
-					var nid := str(q_entry["id"])
-					if not ps["quests"].has(nid):
-						ps["quests"][nid] = {"status": "available", "count": 0}
-						break
+			var qid := str(d.get("quest_id", ""))
+			if not ps["quests"].has(qid) or str(ps["quests"][qid]["status"]) != "ready":
+				return false
+			var qdef: Dictionary = data.quests[qid]
+			ps["quests"][qid]["status"] = "completed"
+			ps["gold"] = int(ps["gold"]) + int(qdef.get("reward_gold", 50))
+			_grant_xp(ps, int(qdef.get("reward_xp", 80)))
+			var rew_id := str(qdef.get("reward_item", ""))
+			if not rew_id.is_empty():
+				var it := LootGenerator.create_item_by_id(_alloc_id(), rew_id, data, "rare", true)
+				if it != null:
+					core.inventory.add_auto(it)
+			for q_entry in data.quests_list:
+				var nid := str(q_entry["id"])
+				if not ps["quests"].has(nid):
+					ps["quests"][nid] = {"status": "available", "count": 0}
+					break
 		"buy_potion":
-			if int(ps["gold"]) >= 25:
-				var pot := LootGenerator.create_item_by_id(_alloc_id(), "small_healing_vial", data, "common", true)
-				var placed := false
-				for qi in range(4):
-					if core.quick_slots[qi] == null:
-						core.quick_slots[qi] = pot
-						placed = true
-						break
-				if not placed:
-					placed = core.inventory.add_auto(pot)
-				if placed:
-					ps["gold"] = int(ps["gold"]) - 25
+			if int(ps["gold"]) < pot_cost:
+				return false
+			var pot := LootGenerator.create_item_by_id(_alloc_id(), "small_healing_vial", data, "common", true)
+			var placed := false
+			for qi in range(4):
+				if core.quick_slots[qi] == null:
+					core.quick_slots[qi] = pot
+					placed = true
+					break
+			if not placed:
+				placed = core.inventory.add_auto(pot)
+			if not placed:
+				return false
+			ps["gold"] = int(ps["gold"]) - pot_cost
 		"upgrade_weapon":
-			var cost := (int(ps["weapon_upgrade"]) + 1) * 40
-			if int(ps["gold"]) >= cost and int(ps["weapon_upgrade"]) < 5:
-				ps["gold"] = int(ps["gold"]) - cost
-				ps["weapon_upgrade"] = int(ps["weapon_upgrade"]) + 1
+			var cost := (int(ps["weapon_upgrade"]) + 1) * base_upg_cost
+			if int(ps["gold"]) < cost or int(ps["weapon_upgrade"]) >= max_upg:
+				return false
+			ps["gold"] = int(ps["gold"]) - cost
+			ps["weapon_upgrade"] = int(ps["weapon_upgrade"]) + 1
 		"upgrade_armour":
-			var cost := (int(ps["armour_upgrade"]) + 1) * 40
-			if int(ps["gold"]) >= cost and int(ps["armour_upgrade"]) < 5:
-				ps["gold"] = int(ps["gold"]) - cost
-				ps["armour_upgrade"] = int(ps["armour_upgrade"]) + 1
+			var cost := (int(ps["armour_upgrade"]) + 1) * base_upg_cost
+			if int(ps["gold"]) < cost or int(ps["armour_upgrade"]) >= max_upg:
+				return false
+			ps["gold"] = int(ps["gold"]) - cost
+			ps["armour_upgrade"] = int(ps["armour_upgrade"]) + 1
 		"sell_bag":
 			var sold := 0
 			var uids := core.inventory.items_by_uid.keys()
@@ -1113,12 +1221,16 @@ func handle_npc_action(peer_id: int, act: Dictionary) -> void:
 					sold += 15 if it.rarity == "common" else 30
 			ps["gold"] = int(ps["gold"]) + sold
 		"switch_class":
-			var cid := str(act.get("class_id", "warden"))
-			if data.classes.has(cid):
-				ps["class_id"] = cid
-				core.class_id = cid
-				core.stats.set_base(data.classes[cid].get("stats", {}))
+			var cid := str(d.get("class_id", "warden"))
+			if not data.classes.has(cid):
+				return false
+			ps["class_id"] = cid
+			core.class_id = cid
+			core.stats.set_base(data.classes[cid].get("stats", {}))
+		_:
+			return false
 	_recompute_player_derived(ps)
+	return true
 
 
 func _recompute_player_derived(ps: Dictionary) -> void:

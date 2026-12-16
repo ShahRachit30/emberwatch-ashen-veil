@@ -9,6 +9,7 @@ signal open_settings_requested
 const TILE_PX := MMOZoneBuilder.TILE_PX
 
 # Server simulation (active when NetworkManager.is_authority())
+var is_dedicated_server: bool = false
 var _server_world: MMOServerWorld = null
 var _net_sync_accum: float = 0.0
 var _autosave_accum: float = 0.0
@@ -337,32 +338,38 @@ class MinimapCanvas extends Control:
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	Engine.max_fps = 60
-	_tiles_tex = _load_tex("res://assets/art/rpg_tiles.png")
-	_chars_tex = _load_tex("res://assets/art/rpg_characters.png")
-	_mobs_tex = _load_tex("res://assets/art/rpg_monsters.png")
+	if not is_dedicated_server:
+		Engine.max_fps = 60
+		_tiles_tex = _load_tex("res://assets/art/rpg_tiles.png")
+		_chars_tex = _load_tex("res://assets/art/rpg_characters.png")
+		_mobs_tex = _load_tex("res://assets/art/rpg_monsters.png")
 
 	for zdef in GameSession.data.zones_list:
 		_built_zones[str(zdef["id"])] = MMOZoneBuilder.build_zone(zdef)
 
-	_build_hud()
+	if not is_dedicated_server:
+		_build_hud()
 
 	if NetworkManager.is_authority():
 		_server_world = MMOServerWorld.new()
 		_server_world.initialize(GameSession.data, 4242, NetworkManager.spawn_ai_allies)
-		var saved := SaveService.load_mmo_character() if NetworkManager.load_saved_character else {}
-		_server_world.register_player(1, NetworkManager.local_player_name, NetworkManager.local_class_id, saved)
-		rpc_zone_snapshot(_server_world.build_zone_snapshot("emberwatch_hub", 1))
 		NetworkManager.peer_connected_id.connect(_on_server_peer_joined)
 		NetworkManager.peer_disconnected_id.connect(_on_server_peer_left)
-		_push_chat("SYSTEM", "Hosting Emberwatch: Ashen Veil on port %d." % NetworkManager.host_port)
+		if is_dedicated_server:
+			print("[DEDICATED SERVER] Hosting Emberwatch: Ashen Veil on port %d" % NetworkManager.host_port)
+		else:
+			var saved := SaveService.load_mmo_character() if NetworkManager.load_saved_character else {}
+			_server_world.register_player(1, NetworkManager.local_player_name, NetworkManager.local_class_id, saved)
+			rpc_reliable_snapshot(_server_world.build_zone_snapshot("emberwatch_hub", 1))
+			_push_chat("SYSTEM", "Hosting Emberwatch: Ashen Veil on port %d." % NetworkManager.host_port)
 	else:
 		NetworkManager.server_disconnected.connect(func() -> void:
 			_push_chat("SYSTEM", "Disconnected from server.")
 		)
 		rpc_client_hello.rpc_id(1, NetworkManager.local_player_name, NetworkManager.local_class_id)
 
-	_sync_hud()
+	if not is_dedicated_server:
+		_sync_hud()
 
 
 func _load_tex(path: String) -> Texture2D:
@@ -391,6 +398,23 @@ func _on_server_peer_left(pid: int) -> void:
 		_server_world.unregister_player(pid)
 
 
+func _kick_if_abusive(peer_id: int) -> void:
+	if _server_world == null or not _server_world.guard.should_kick(peer_id):
+		return
+	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(peer_id):
+		print("[SERVER] Disconnecting abusive peer %d" % peer_id)
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id, true)
+	_server_world.unregister_player(peer_id)
+
+
+func _send_reliable_snap(peer_id: int, snap: Dictionary) -> void:
+	if peer_id == 1:
+		if not is_dedicated_server:
+			rpc_reliable_snapshot(snap)
+	else:
+		rpc_reliable_snapshot.rpc_id(peer_id, snap)
+
+
 @rpc("any_peer", "call_local", "reliable")
 func rpc_client_hello(p_name: String, class_id: String) -> void:
 	if not NetworkManager.is_authority() or _server_world == null:
@@ -398,9 +422,11 @@ func rpc_client_hello(p_name: String, class_id: String) -> void:
 	var sender_id := multiplayer.get_remote_sender_id()
 	if sender_id == 0:
 		sender_id = 1
-	_server_world.register_player(sender_id, p_name, class_id, {})
+	if not _server_world.handle_hello_rpc(sender_id, p_name, class_id):
+		_kick_if_abusive(sender_id)
+		return
 	var snap := _server_world.build_zone_snapshot("emberwatch_hub", sender_id)
-	rpc_zone_snapshot.rpc_id(sender_id, snap)
+	_send_reliable_snap(sender_id, snap)
 
 
 @rpc("any_peer", "call_local", "unreliable_ordered")
@@ -410,7 +436,8 @@ func rpc_submit_input(move_vec: Vector2, aim_pos: Vector2, cast_slot: int, dash:
 	var sender_id := multiplayer.get_remote_sender_id()
 	if sender_id == 0:
 		sender_id = 1
-	_server_world.apply_player_input(sender_id, move_vec, aim_pos, cast_slot, dash, interact, potion)
+	if not _server_world.handle_input_rpc(sender_id, move_vec, aim_pos, cast_slot, dash, interact, potion):
+		_kick_if_abusive(sender_id)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -420,11 +447,16 @@ func rpc_send_chat(text: String) -> void:
 	var sender_id := multiplayer.get_remote_sender_id()
 	if sender_id == 0:
 		sender_id = 1
-	var p_name := str(_server_world.players.get(sender_id, {}).get("name", "Player"))
-	var clean := text.strip_edges().substr(0, 120)
+	var clean := _server_world.handle_chat_rpc(sender_id, text)
 	if clean.is_empty():
+		_kick_if_abusive(sender_id)
 		return
-	rpc_receive_events.rpc([{"type": "chat", "zone_id": "all", "sender": p_name, "text": clean}])
+	var p_name := str(_server_world.players.get(sender_id, {}).get("name", "Player"))
+	var ev := [{"type": "chat", "zone_id": "all", "sender": p_name, "text": clean}]
+	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().size() > 0:
+		rpc_receive_events.rpc(ev)
+	elif not is_dedicated_server:
+		rpc_receive_events(ev)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -434,13 +466,11 @@ func rpc_inventory_action(act: Dictionary) -> void:
 	var sender_id := multiplayer.get_remote_sender_id()
 	if sender_id == 0:
 		sender_id = 1
-	_server_world.handle_inventory_action(sender_id, act)
+	if not _server_world.handle_inventory_action(sender_id, act, true):
+		_kick_if_abusive(sender_id)
+		return
 	var zid := str(_server_world.players.get(sender_id, {}).get("zone_id", "emberwatch_hub"))
-	var snap := _server_world.build_zone_snapshot(zid, sender_id)
-	if sender_id == 1:
-		rpc_zone_snapshot(snap)
-	else:
-		rpc_zone_snapshot.rpc_id(sender_id, snap)
+	_send_reliable_snap(sender_id, _server_world.build_zone_snapshot(zid, sender_id))
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -450,17 +480,22 @@ func rpc_npc_action(act: Dictionary) -> void:
 	var sender_id := multiplayer.get_remote_sender_id()
 	if sender_id == 0:
 		sender_id = 1
-	_server_world.handle_npc_action(sender_id, act)
+	if not _server_world.handle_npc_action(sender_id, act, true, true):
+		_kick_if_abusive(sender_id)
+		return
 	var zid := str(_server_world.players.get(sender_id, {}).get("zone_id", "emberwatch_hub"))
-	var snap := _server_world.build_zone_snapshot(zid, sender_id)
-	if sender_id == 1:
-		rpc_zone_snapshot(snap)
-	else:
-		rpc_zone_snapshot.rpc_id(sender_id, snap)
+	_send_reliable_snap(sender_id, _server_world.build_zone_snapshot(zid, sender_id))
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_reliable_snapshot(snap: Dictionary) -> void:
+	rpc_zone_snapshot(snap)
 
 
 @rpc("authority", "call_local", "unreliable_ordered")
 func rpc_zone_snapshot(snap: Dictionary) -> void:
+	if is_dedicated_server:
+		return
 	_snapshot = snap
 	_current_zone_id = str(snap.get("zone_id", _current_zone_id))
 	if snap.has("me") and not (snap["me"] as Dictionary).is_empty():
@@ -525,15 +560,23 @@ func _physics_process(delta: float) -> void:
 	if NetworkManager.is_authority() and _server_world != null:
 		var evs := _server_world.step(delta)
 		if not evs.is_empty():
+			for ev in evs:
+				if str(ev.get("type", "")) == "zone_changed":
+					var z_pid: int = int(ev.get("peer_id", 1))
+					var z_id: String = str(ev.get("zone_id", "emberwatch_hub"))
+					_send_reliable_snap(z_pid, _server_world.build_zone_snapshot(z_id, z_pid))
 			if multiplayer.multiplayer_peer != null and multiplayer.get_peers().size() > 0:
 				rpc_receive_events.rpc(evs)
-			else:
+			elif not is_dedicated_server:
 				rpc_receive_events(evs)
 
 		_net_sync_accum += delta
-		if _net_sync_accum >= 0.05: # 20 Hz world snapshot
+		var tick_dt: float = 1.0 / maxf(5.0, float(GameSession.data.mmo_balance.get("server", {}).get("tick_rate_hz", 20)))
+		if _net_sync_accum >= tick_dt:
 			_net_sync_accum = 0.0
 			for pid in _server_world.players.keys():
+				if is_dedicated_server and pid == 1:
+					continue
 				var zid := str(_server_world.players[pid]["zone_id"])
 				var snap := _server_world.build_zone_snapshot(zid, pid)
 				if pid == 1:
@@ -541,10 +584,15 @@ func _physics_process(delta: float) -> void:
 				else:
 					rpc_zone_snapshot.rpc_id(pid, snap)
 
-		_autosave_accum += delta
-		if _autosave_accum >= 12.0 and not _me_data.is_empty():
-			_autosave_accum = 0.0
-			SaveService.save_mmo_character(_me_data)
+		if not is_dedicated_server:
+			_autosave_accum += delta
+			var autosave_dt: float = float(GameSession.data.mmo_balance.get("server", {}).get("autosave_interval_sec", 12.0))
+			if _autosave_accum >= autosave_dt and not _me_data.is_empty():
+				_autosave_accum = 0.0
+				SaveService.save_mmo_character(_me_data)
+
+	if is_dedicated_server:
+		return
 
 	# 2. Local client input gathering
 	var modal_open := _modal_layer.get_child_count() > 0 or _chat_input.has_focus()
@@ -597,6 +645,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_dedicated_server:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if _chat_input.has_focus():
 			if event.keycode == KEY_ESCAPE:
@@ -1104,11 +1154,28 @@ func _open_inventory_modal() -> void:
 	vb.add_child(syn_lbl)
 
 
+func _is_near_npc(role: String) -> bool:
+	var my_p := _find_local_player_in_snapshot()
+	if my_p.is_empty():
+		return false
+	var ppos := Vector2(float(my_p["pos"][0]), float(my_p["pos"][1]))
+	var zdef: Dictionary = _built_zones.get(_current_zone_id, {}).get("def", {})
+	var npc_range: float = float(GameSession.data.mmo_balance.get("server", {}).get("npc_interact_range_px", 72.0))
+	for npc in zdef.get("npcs", []):
+		if str(npc.get("role", "")) != role:
+			continue
+		var np: Array = npc.get("pos", [0, 0])
+		var npos := Vector2((float(np[0]) + 0.5) * TILE_PX, (float(np[1]) + 0.5) * TILE_PX)
+		if (npos - ppos).length() <= npc_range:
+			return true
+	return false
+
+
 func _open_quest_modal() -> void:
-	_open_npc_modal("quest", "Marshal Vance — Quest Log")
+	_open_npc_modal("quest", "Marshal Vance — Quest Log", _is_near_npc("quest"))
 
 
-func _open_npc_modal(role: String, npc_name: String) -> void:
+func _open_npc_modal(role: String, npc_name: String, allow_actions: bool = true) -> void:
 	_close_modals()
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -1156,7 +1223,7 @@ func _open_npc_modal(role: String, npc_name: String) -> void:
 				int(qdef.get("reward_gold", 0)),
 			]
 			row.add_child(lbl)
-			if status == "available":
+			if status == "available" and allow_actions:
 				var ab := Button.new()
 				ab.text = "Accept"
 				ab.pressed.connect(func() -> void:
@@ -1164,7 +1231,7 @@ func _open_npc_modal(role: String, npc_name: String) -> void:
 					_close_modals()
 				)
 				row.add_child(ab)
-			elif status == "ready":
+			elif status == "ready" and allow_actions:
 				var tb := Button.new()
 				tb.text = "Turn In"
 				tb.pressed.connect(func() -> void:
@@ -1173,6 +1240,12 @@ func _open_npc_modal(role: String, npc_name: String) -> void:
 				)
 				row.add_child(tb)
 			vb.add_child(row)
+		if not allow_actions:
+			var hint := Label.new()
+			hint.text = "Speak with Marshal Vance in Emberwatch Citadel to accept or turn in quests."
+			hint.autowrap_mode = TextServer.AUTOWRAP_WORD
+			hint.add_theme_color_override("font_color", Color(0.88, 0.78, 0.45))
+			vb.add_child(hint)
 	elif role == "vendor":
 		var gold := int(_me_data.get("gold", 0))
 		var w_cost := (int(_me_data.get("weapon_upgrade", 0)) + 1) * 40
