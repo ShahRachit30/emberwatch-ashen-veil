@@ -24,6 +24,7 @@ func _init() -> void:
 	_test_phase3_networking_and_bandwidth(data)
 	_test_phase4_touch_ui_and_settings(data)
 	_test_phase5_rifts_and_fuzz500(data)
+	_test_phase6_content_progression_and_sockets(data)
 	_test_generator_fuzz_and_perf(data)
 
 	print("\n=== TEST SUMMARY: %d assertions, %d failures ===" % [_assertions, _failures])
@@ -565,6 +566,57 @@ func _test_phase5_rifts_and_fuzz500(data: GameData) -> void:
 		if DungeonGenerator.generate_floor(ws_fuzz, data, d):
 			fuzz_ok += 1
 	_assert(fuzz_ok == 500, "All 500 Rift dungeon seeds validated cleanly (%d/500)" % fuzz_ok)
+
+
+func _test_phase6_content_progression_and_sockets(data: GameData) -> void:
+	print("[6i/7] Testing Phase 6 Quests, 8 Monsters, Level 20 Cap, Talents, Sockets & Feel...")
+	_assert(data.quests_list.size() >= 15, "Need >=15 quests (got %d)" % data.quests_list.size())
+	_assert(data.monsters_list.size() >= 30, "Need >=30 monsters (+8 new) (got %d)" % data.monsters_list.size())
+
+	var mmo := MMOServerWorld.new()
+	mmo.initialize(data, 4242, false)
+	var ps := mmo.register_player(1, "Vanguard", "warden")
+
+	# 1. Quest chain & repeatable bounty check
+	ps.pos = Vector2(13.5 * MMOZoneBuilder.TILE_PX, 12.5 * MMOZoneBuilder.TILE_PX)
+	_assert(mmo.handle_npc_action(1, {"kind": "accept_quest", "quest_id": "q_chain_ember_1"}, true, false), "Accept quest chain step 1")
+	for _k in range(5):
+		mmo.quest_sys.advance_quests(mmo, ps, "ash_bomber")
+	_assert(str(ps.quests["q_chain_ember_1"]["status"]) == "ready", "Chain step 1 ready for turn-in")
+	_assert(mmo.handle_npc_action(1, {"kind": "turnin_quest", "quest_id": "q_chain_ember_1"}, true, false), "Turn in chain step 1")
+	_assert(ps.quests.has("q_chain_ember_2"), "Chain step 2 unlocked after turning in step 1")
+
+	_assert(mmo.handle_npc_action(1, {"kind": "accept_quest", "quest_id": "q_bounty_hounds"}, true, false), "Accept repeatable bounty")
+	for _k in range(8):
+		mmo.quest_sys.advance_quests(mmo, ps, "blight_stalker")
+	_assert(mmo.handle_npc_action(1, {"kind": "turnin_quest", "quest_id": "q_bounty_hounds"}, true, false), "Turn in repeatable bounty")
+	_assert(str(ps.quests["q_bounty_hounds"]["status"]) == "available" and int(ps.quests["q_bounty_hounds"]["count"]) == 0, "Repeatable bounty resets cleanly")
+
+	# 2. Level 20 cap & Talent choices every 2 levels
+	mmo.quest_sys.grant_xp(mmo, ps, 500000)
+	_assert(ps.core.level == 20, "Player level capped at 20 (got %d)" % ps.core.level)
+	_assert(ps.unspent_talents == 10, "Earned 10 talent points across levels 2..20 (got %d)" % ps.unspent_talents)
+	var pwr_before: float = ps.core.stats.get_stat("power", 0.0)
+	_assert(mmo.handle_npc_action(1, {"kind": "choose_talent", "talent_id": "ember_blade"}, true, false), "Learn Ember Mastery talent")
+	_assert(ps.unspent_talents == 9 and ps.core.stats.get_stat("power", 0.0) >= pwr_before + 8.0, "Talent boosted player power cleanly")
+
+	# 3. Blacksmith Runic Gem Socketing (max 2 sockets, stats preserved in to_dict/from_dict)
+	ps.pos = Vector2(23.5 * MMOZoneBuilder.TILE_PX, 12.5 * MMOZoneBuilder.TILE_PX)
+	ps.gold = 500
+	var pwr_pre_gem: float = ps.core.stats.get_stat("power", 0.0)
+	_assert(mmo.handle_npc_action(1, {"kind": "socket_gem", "slot": "weapon", "gem_id": "ruby_shard"}, true, false), "Socket Ruby Shard onto weapon #1")
+	_assert(mmo.handle_npc_action(1, {"kind": "socket_gem", "slot": "weapon", "gem_id": "ruby_shard"}, true, false), "Socket Ruby Shard onto weapon #2")
+	_assert(not mmo.handle_npc_action(1, {"kind": "socket_gem", "slot": "weapon", "gem_id": "ruby_shard"}, true, false), "3rd socket rejected by max_item_sockets=2")
+	_assert(ps.core.stats.get_stat("power", 0.0) >= pwr_pre_gem + 16.0, "Socketed gems grant +16 Power")
+	var wpn: ItemInstance = ps.core.equipment["weapon"]
+	var wpn_rt := ItemInstance.from_dict(wpn.to_dict())
+	_assert(wpn_rt.sockets.size() == 2, "Item sockets survive to_dict/from_dict roundtrip")
+
+	# 4. Dodge i-frames feedback
+	ps.invuln_timer = 0.35
+	var hp_inv_before: int = ps.hp
+	mmo.combat_sys.damage_player(mmo, ps, 50, "TestMob", "", 0.0)
+	_assert(ps.hp == hp_inv_before, "Invulnerability window negates damage cleanly")
 
 
 func _test_generator_fuzz_and_perf(data: GameData) -> void:

@@ -4,7 +4,7 @@
     "title": "Scourge in the Outskirts",
     "giver": "Marshal Vance",
     "desc": "Hunt Crypt Rats or Hollow Thralls in the Ashen Outskirts.",
-    "target_ids": ["crypt_rat", "hollow_thrall"],
+    "target_ids": ["crypt_rat", "hollow_thrall", "blight_stalker"],
     "required_count": 5,
     "reward_xp": 80,
     "reward_gold": 45,
@@ -22,6 +22,17 @@
     "reward_item": "chain_hauberk"
   },
   {
+    "id": "q_spiders",
+    "title": "Silk & Venom",
+    "giver": "Marshal Vance",
+    "desc": "Clear Cobweb Spinners and Gloom Widows before their brood spreads.",
+    "target_ids": ["cobweb_spinner", "gloom_widow"],
+    "required_count": 5,
+    "reward_xp": 165,
+    "reward_gold": 110,
+    "reward_item": "venom_stiletto"
+  },
+  {
     "id": "q_warden_boss",
     "title": "Bounty: The Marrow Warden",
     "giver": "Marshal Vance",
@@ -31,6 +42,63 @@
     "reward_xp": 320,
     "reward_gold": 220,
     "reward_item": "relic_ash_bell"
+  },
+  {
+    "id": "q_constructs",
+    "title": "Shattered Wardens",
+    "giver": "Marshal Vance",
+    "desc": "Destroy Rusted Sentinels, Marrow Golems, or Iron Shards.",
+    "target_ids": ["rusted_sentinel", "marrow_golem", "iron_golem_shard"],
+    "required_count": 6,
+    "reward_xp": 260,
+    "reward_gold": 180,
+    "reward_item": "iron_gauntlet"
+  },
+  {
+    "id": "q_fungal_rot",
+    "title": "Root of the Rot",
+    "giver": "Marshal Vance",
+    "desc": "Cull Spore Drifters, Plague Shamans, and Mycelial Lurkers in the Catacombs.",
+    "target_ids": ["spore_drifter", "plague_shaman", "mycelial_lurker"],
+    "required_count": 8,
+    "reward_xp": 340,
+    "reward_gold": 240,
+    "reward_item": "fungal_rod"
+  },
+  {
+    "id": "q_chain_ember_1",
+    "title": "Ashen Omen I: Scout the Bombers",
+    "giver": "Marshal Vance",
+    "desc": "Investigate cinder activity by defeating Ash Bombers and Cinder Imps.",
+    "target_ids": ["ash_bomber", "cinder_imp"],
+    "required_count": 5,
+    "reward_xp": 280,
+    "reward_gold": 175,
+    "reward_item": "ember_stone",
+    "chain_next": "q_chain_ember_2"
+  },
+  {
+    "id": "q_chain_ember_2",
+    "title": "Ashen Omen II: Break the Cult",
+    "giver": "Marshal Vance",
+    "desc": "Slay Ember Wraiths and Ash Cultists fueling the Sanctum braziers.",
+    "target_ids": ["ember_wraith", "ash_cultist"],
+    "required_count": 6,
+    "reward_xp": 420,
+    "reward_gold": 290,
+    "reward_item": "ash_vestments",
+    "chain_next": "q_chain_ember_3"
+  },
+  {
+    "id": "q_chain_ember_3",
+    "title": "Ashen Omen III: Silence the Choir",
+    "giver": "Marshal Vance",
+    "desc": "Defeat Dread Knights, Soul Siphons, and Cinder Wyrmlings guarding the inner Sanctum.",
+    "target_ids": ["dread_knight", "soul_siphon", "cinder_wyrmling"],
+    "required_count": 7,
+    "reward_xp": 620,
+    "reward_gold": 450,
+    "reward_item": "sanctum_warhammer"
   },
   {
     "id": "q_sanctum",
@@ -53,5 +121,61 @@
     "reward_xp": 800,
     "reward_gold": 600,
     "reward_item": "cinder_greatsword"
+  },
+  {
+    "id": "q_rift_delver",
+    "title": "Shattered Rift Expedition",
+    "giver": "Marshal Vance",
+    "desc": "Conquer a 5+ floor Seeded Rift Dungeon and slay its final Guardian.",
+    "target_ids": ["__rift_clear__"],
+    "required_count": 1,
+    "reward_xp": 550,
+    "reward_gold": 380,
+    "reward_item": "relic_void_mirror",
+    "repeatable": true
+  },
+  {
+    "id": "q_bounty_hounds",
+    "title": "Bounty: Wild Pack Culling",
+    "giver": "Marshal Vance",
+    "desc": "Repeatable Bounty: Eliminate Hounds, Jackals, and Blight Stalkers.",
+    "target_ids": ["sepulchre_hound", "gloom_jackal", "abyss_hound", "blight_stalker"],
+    "required_count": 8,
+    "reward_xp": 220,
+    "reward_gold": 160,
+    "repeatable": true
+  },
+  {
+    "id": "q_bounty_vampires",
+    "title": "Bounty: Pale Bloodline",
+    "giver": "Marshal Vance",
+    "desc": "Repeatable Bounty: Hunt Tomb Stalkers and Crypt Nosferatu.",
+    "target_ids": ["tomb_stalker", "crypt_vampire"],
+    "required_count": 5,
+    "reward_xp": 310,
+    "reward_gold": 230,
+    "repeatable": true
+  },
+  {
+    "id": "q_bounty_arbalest",
+    "title": "Bounty: Crossfire Patrol",
+    "giver": "Marshal Vance",
+    "desc": "Repeatable Bounty: Silence Crossbow Ghouls and Dread Arbalesters.",
+    "target_ids": ["crossbow_ghoul", "dread_arbalester"],
+    "required_count": 6,
+    "reward_xp": 290,
+    "reward_gold": 210,
+    "repeatable": true
+  },
+  {
+    "id": "q_bounty_bosses",
+    "title": "Bounty: Citadel Champions",
+    "giver": "Marshal Vance",
+    "desc": "Repeatable Bounty: Defeat either The Marrow Warden or Malakor, Ashen Archon.",
+    "target_ids": ["rot_warden_boss", "ashen_archon_boss"],
+    "required_count": 1,
+    "reward_xp": 500,
+    "reward_gold": 350,
+    "repeatable": true
   }
 ]

@@ -157,7 +157,8 @@ static func _sync_inv_selection(panel: PanelContainer, core: Player, uid: int) -
 		use_eq_btn.disabled = true
 		return
 	var it: ItemInstance = core.inventory.items_by_uid[uid]
-	sel_lbl.text = "%s [%s]\nSlot: %s | Size: %dx%d" % [it.get_display_name(), it.rarity.capitalize(), it.slot, it.shape.size(), it.shape[0].size() if not it.shape.is_empty() else 1]
+	var bnd := it.get_bounds()
+	sel_lbl.text = "%s [%s]\nSlot: %s | Size: %dx%d" % [it.get_display_name(), it.rarity.capitalize(), it.slot, bnd.x, bnd.y]
 	rot_btn.disabled = false
 	if it.category == "consumable":
 		use_eq_btn.text = "Use Consumable"
@@ -266,6 +267,23 @@ static func open_npc_modal(hud: MMOHud, role: String, npc_name: String, me_data:
 				hud.close_modals()
 			)
 			vb.add_child(b)
+		var sock_hdr := Label.new()
+		sock_hdr.text = "Socket Runic Gems (60g each, max 2/item):"
+		sock_hdr.add_theme_color_override("font_color", Color(0.75, 0.88, 1.0))
+		vb.add_child(sock_hdr)
+		var sock_row := HBoxContainer.new()
+		sock_row.add_theme_constant_override("separation", 6)
+		for gentry in [["Ruby +Wpn", "weapon", "ruby_shard"], ["Onyx +Arm", "armour", "onyx_ward"], ["Sapphire +Wpn", "weapon", "sapphire_spark"]]:
+			var gb := Button.new()
+			gb.text = gentry[0]
+			gb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			gb.custom_minimum_size = Vector2(0, 48)
+			gb.pressed.connect(func() -> void:
+				hud.npc_action_requested.emit({"kind": "socket_gem", "slot": gentry[1], "gem_id": gentry[2]})
+				hud.close_modals()
+			)
+			sock_row.add_child(gb)
+		vb.add_child(sock_row)
 	else:
 		var info := Label.new()
 		info.text = "Switch Class Archetype (keeps level, gear & backpack):"
@@ -489,3 +507,55 @@ static func open_rift_result_modal(hud: MMOHud, ev: Dictionary) -> void:
 	cb.custom_minimum_size = Vector2(0, 48)
 	cb.pressed.connect(hud.close_modals)
 	vb.add_child(cb)
+
+
+static func open_talents_modal(hud: MMOHud, me_data: Dictionary) -> void:
+	hud.close_modals()
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -310
+	panel.offset_right = 310
+	panel.offset_top = -240
+	panel.offset_bottom = 240
+	hud.modal_layer.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	panel.add_child(vb)
+
+	var pts: int = int(me_data.get("unspent_talents", 0))
+	var hdr := HBoxContainer.new()
+	var tl := Label.new()
+	tl.text = "HERO TALENTS (Points Available: %d)" % pts
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tl.add_theme_font_size_override("font_size", 17)
+	hdr.add_child(tl)
+	var cb := Button.new()
+	cb.text = "Close"
+	cb.custom_minimum_size = Vector2(90, 48)
+	cb.pressed.connect(hud.close_modals)
+	hdr.add_child(cb)
+	vb.add_child(hdr)
+
+	var learned: Dictionary = me_data.get("talents", {})
+	var keys := StatusSystem.TALENT_DEFS.keys()
+	for tid_v in keys:
+		var tid: String = str(tid_v)
+		var tdef: Dictionary = StatusSystem.TALENT_DEFS[tid]
+		var r: int = int(learned.get(tid, 0))
+		var max_r: int = int(tdef.get("max_rank", 3))
+		var row := HBoxContainer.new()
+		var lbl := Label.new()
+		lbl.text = "%s (%d/%d) — %s" % [str(tdef["name"]), r, max_r, str(tdef["desc"])]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		var ub := Button.new()
+		ub.text = "Learn"
+		ub.custom_minimum_size = Vector2(90, 48)
+		ub.disabled = pts <= 0 or r >= max_r
+		ub.pressed.connect(func() -> void:
+			hud.npc_action_requested.emit({"kind": "choose_talent", "talent_id": tid})
+			hud.close_modals()
+		)
+		row.add_child(ub)
+		vb.add_child(row)

@@ -4,6 +4,16 @@ extends RefCounted
 ## Handles buff modifiers, status affliction application, and periodic DoT ticks.
 
 
+const TALENT_DEFS: Dictionary = {
+	"vital_ash": {"name": "Ashen Vitality", "desc": "+18 Max HP per rank", "max_rank": 3, "mods": {"max_hp": 18}},
+	"ember_blade": {"name": "Ember Mastery", "desc": "+8 Power per rank", "max_rank": 3, "mods": {"power": 8}},
+	"critical_focus": {"name": "Seeker's Eye", "desc": "+5% Crit Chance per rank", "max_rank": 3, "mods": {"crit_chance": 5}},
+	"iron_skin": {"name": "Citadel Plating", "desc": "+8 Armour per rank", "max_rank": 3, "mods": {"armour": 8}},
+	"swift_step": {"name": "Windrunner", "desc": "+10 Speed, +5 Evasion per rank", "max_rank": 3, "mods": {"speed": 10, "evasion": 5}},
+	"deadeye": {"name": "True Strike", "desc": "+8 Accuracy, +4% Crit per rank", "max_rank": 3, "mods": {"accuracy": 8, "crit_chance": 4}},
+}
+
+
 static func recompute_player_derived(ps: MMOPlayerState) -> void:
 	var core: Player = ps.core
 	core.recompute_all_modifiers()
@@ -13,6 +23,13 @@ static func recompute_player_derived(ps: MMOPlayerState) -> void:
 		var m: Dictionary = b["mods"]
 		for k in m.keys():
 			buff_mods[k] = float(buff_mods.get(k, 0.0)) + float(m[k])
+	for tid_v in ps.talents.keys():
+		var tid: String = str(tid_v)
+		var rank: int = int(ps.talents[tid])
+		if rank > 0 and TALENT_DEFS.has(tid):
+			var tmods: Dictionary = (TALENT_DEFS[tid] as Dictionary).get("mods", {})
+			for k in tmods.keys():
+				buff_mods[k] = float(buff_mods.get(k, 0.0)) + float(tmods[k]) * float(rank)
 	core.stats.set_layer("mmo_buffs", buff_mods)
 	ps.max_hp = maxi(40, core.get_max_hp() * 2 + 20)
 	ps.hp = mini(ps.hp, ps.max_hp)

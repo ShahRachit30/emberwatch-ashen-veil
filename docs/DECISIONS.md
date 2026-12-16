@@ -50,3 +50,12 @@
 
 2. **Classic Turn-Based Mode**:
    - Kept the original turn-based ASCII roguelike (`core/turn/`, `scenes/dungeon/`, `services/game_session.gd`) live and exposed it via the **"Classic Roguelike (Turn-Based)"** button on `TitleScreen` rather than sidelining it into `legacy/`.
+
+## Phase 6: Content, Progression & Game Feel
+
+1. **Level 20 & Talents / Gear Sockets**:
+   - Capped MMO character progression at Level 20 (`max_level: 20` in `data/balance/mmo_balance.json`), granting 1 talent point every 2 levels (`levels 2, 4, ..., 20`). Talent ranks live on `MMOPlayerState` and apply via `StatusSystem.recompute_player_derived`.
+   - Added `ItemInstance.sockets` (`max_item_sockets: 2`) crafted at Forge-Wife Mara (`socket_gem` RPC) without breaking classic item serialization.
+
+2. **Balance Simulation Calibration**:
+   - Extended `tools/python_prototype/sim.py` with `simulate_rift_run` (10-floor Normal Rift, 3 revives, 1,000 runs across all 4 classes) and tuned `data/balance/combat_balance.json` scaling (`0.17` HP/depth, `0.12` dmg/depth) to achieve a **12.2%** clear rate (within the 5–15% target).

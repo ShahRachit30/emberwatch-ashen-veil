@@ -145,7 +145,16 @@ func step_monsters(world: MMOServerWorld, delta: float) -> void:
 				continue
 
 			var atk_r: float = m.attack_range
-			if dist <= atk_r:
+			if m.ai_behaviour == "ranged_kiter" and dist < 56.0 and m.attack_cd > 0.2:
+				var away_dir: Vector2 = (-to_p).normalized()
+				var step_away: Vector2 = away_dir * m.speed * 0.9 * delta
+				var akx := Vector2(m.pos.x + step_away.x, m.pos.y)
+				if MMOZoneBuilder.is_world_walkable(zdata, akx, 7.0):
+					m.pos = akx
+				var aky := Vector2(m.pos.x, m.pos.y + step_away.y)
+				if MMOZoneBuilder.is_world_walkable(zdata, aky, 7.0):
+					m.pos = aky
+			elif dist <= atk_r:
 				if m.attack_cd <= 0.0:
 					m.attack_cd = 1.25
 					if atk_r > 60.0:
@@ -155,6 +164,10 @@ func step_monsters(world: MMOServerWorld, delta: float) -> void:
 						world.combat_sys.damage_player(world, target_ps, world.rng.randi_range(m.dmg_min, m.dmg_max), m.monster_name, "", 0.0)
 			else:
 				var spd: float = m.speed * (0.65 if StatusSystem.has_status(m.statuses, "slow") else 1.0)
+				if m.ai_behaviour == "ambusher" and dist < 120.0:
+					spd *= 1.35
+				elif m.ai_behaviour == "pack_hunter":
+					spd *= 1.12
 				var step_v: Vector2 = to_p.normalized() * spd * delta
 				var try_x := Vector2(m.pos.x + step_v.x, m.pos.y)
 				if MMOZoneBuilder.is_world_walkable(zdata, try_x, 7.0):

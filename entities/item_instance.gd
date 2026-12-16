@@ -20,6 +20,7 @@ var attack_range: int = 1
 var use_effect: Dictionary = {}
 var identified: bool = true
 var bag_pos: Vector2i = Vector2i(-1, -1)
+var sockets: Array = [] # Array of {"id": String, "name": String, "modifiers": Dict}
 
 
 func get_display_name() -> String:
@@ -45,6 +46,11 @@ func get_total_modifiers() -> Dictionary:
 			var mods: Dictionary = af.get("modifiers", {})
 			for k in mods.keys():
 				result[k] = float(result.get(k, 0.0)) + float(mods[k])
+	for sk_v in sockets:
+		var sk: Dictionary = sk_v
+		var smods: Dictionary = sk.get("modifiers", {})
+		for k in smods.keys():
+			result[k] = float(result.get(k, 0.0)) + float(smods[k])
 	return result
 
 
@@ -97,6 +103,11 @@ func describe_stats() -> String:
 			lines.append("%s%d %s" % [sign_s, int(round(val)), str(k).replace("_", " ").capitalize()])
 	if not use_effect.is_empty():
 		lines.append("Use: %s" % _describe_use_effect())
+	if not sockets.is_empty():
+		var snames: Array[String] = []
+		for sk_v in sockets:
+			snames.append(str((sk_v as Dictionary).get("name", "Gem")))
+		lines.append("Sockets (%d): %s" % [sockets.size(), ", ".join(snames)])
 	if tags.size() > 0:
 		lines.append("Tags: %s" % ", ".join(tags))
 	return "\n".join(lines)
@@ -155,6 +166,7 @@ func to_dict() -> Dictionary:
 		"use_effect": use_effect.duplicate(true),
 		"identified": identified,
 		"bag_pos": [bag_pos.x, bag_pos.y],
+		"sockets": sockets.duplicate(true),
 	}
 
 
@@ -182,4 +194,5 @@ static func from_dict(d: Dictionary) -> ItemInstance:
 	it.identified = bool(d.get("identified", true))
 	var bp: Array = d.get("bag_pos", [-1, -1])
 	it.bag_pos = Vector2i(int(bp[0]), int(bp[1]))
+	it.sockets = d.get("sockets", []).duplicate(true)
 	return it

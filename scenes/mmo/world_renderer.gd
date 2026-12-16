@@ -19,6 +19,9 @@ var parsed_loot_bags: Array[MMOLootBagState] = []
 
 var _vfx_list: Array = []
 var _popups: Array = []
+var _shake_timer: float = 0.0
+var _shake_strength: float = 0.0
+var _hit_stop_timer: float = 0.0
 
 var _tiles_tex: Texture2D
 var _chars_tex: Texture2D
@@ -58,9 +61,12 @@ class OverlayCanvas extends Node2D:
 
 		for tg in owner_ren.parsed_telegraphs:
 			var col := Color.from_string(tg.color, Color.RED)
+			var pulse := 0.22 + 0.14 * sin(owner_ren.local_time * 14.0)
 			draw_circle(tg.pos, tg.radius, Color(col.r, col.g, col.b, 0.16))
-			draw_circle(tg.pos, tg.radius * tg.pct, Color(col.r, col.g, col.b, 0.26))
-			draw_arc(tg.pos, tg.radius, 0.0, TAU, 28, col, 1.5)
+			draw_circle(tg.pos, tg.radius * tg.pct, Color(col.r, col.g, col.b, pulse + 0.18))
+			draw_arc(tg.pos, tg.radius, 0.0, TAU, 32, col, 2.2)
+			draw_arc(tg.pos, tg.radius * tg.pct, 0.0, TAU * maxf(0.15, tg.pct), 24, Color(1.0, 0.92, 0.65, 0.85), 1.8)
+			draw_string(font, tg.pos + Vector2(-8, 4), "!", HORIZONTAL_ALIGNMENT_CENTER, 16, 12, Color(1.0, 0.95, 0.55, 0.9))
 
 		for bag in owner_ren.parsed_loot_bags:
 			if bag.has_item:
@@ -120,15 +126,22 @@ class OverlayCanvas extends Node2D:
 				draw_arc(v["pos"], 20.0, ang - 0.9, ang + 0.9, 12, vcol, 3.0)
 			elif kind == "beam":
 				draw_line(v["from"], v["to"], vcol, 2.5)
-			elif kind == "dash":
-				draw_circle(v["pos"], 10.0 * a, vcol)
+			elif kind == "dash" or kind == "iframe":
+				draw_circle(v["pos"], 13.0 * a, Color(vcol.r, vcol.g, vcol.b, 0.45 * a))
+				draw_arc(v["pos"], 15.0 * (1.2 - a * 0.3), 0.0, TAU, 20, vcol, 2.2)
+			elif kind == "hit_impact":
+				var burst_r: float = (18.0 if bool(v.get("crit", false)) else 10.0) * (1.2 - a * 0.5)
+				draw_arc(v["pos"], burst_r, 0.0, TAU, 16, vcol, 2.5 if bool(v.get("crit", false)) else 1.5)
 
 		for pop_v in owner_ren._popups:
 			var pop: Dictionary = pop_v
-			var a := clampf(float(pop["ttl"]) / 0.85, 0.0, 1.0)
+			var max_t: float = float(pop.get("max_ttl", 0.85))
+			var a := clampf(float(pop["ttl"]) / max_t, 0.0, 1.0)
 			var pcol: Color = pop["color"]
 			pcol.a = a
-			draw_string(font, pop["pos"], str(pop["text"]), HORIZONTAL_ALIGNMENT_CENTER, 80, 11, pcol)
+			var fsz: int = int(pop.get("size", 11))
+			draw_string(font, (pop["pos"] as Vector2) + Vector2(1, 1), str(pop["text"]), HORIZONTAL_ALIGNMENT_CENTER, 90, fsz, Color(0.02, 0.02, 0.02, a * 0.85))
+			draw_string(font, pop["pos"], str(pop["text"]), HORIZONTAL_ALIGNMENT_CENTER, 90, fsz, pcol)
 
 
 func _init() -> void:
@@ -253,8 +266,16 @@ func apply_snapshot(snap: Dictionary, my_id: int) -> void:
 		parsed_loot_bags.append(MMOLootBagState.from_snapshot(b_d as Dictionary))
 
 
-func add_popup(pos: Vector2, text: String, col: Color, ttl: float) -> void:
-	_popups.append({"pos": pos, "text": text, "color": col, "ttl": ttl})
+func add_popup(pos: Vector2, text: String, col: Color, ttl: float, font_sz: int = 11) -> void:
+	_popups.append({"pos": pos, "text": text, "color": col, "ttl": ttl, "max_ttl": ttl, "size": font_sz})
+
+
+func trigger_shake(dmg: int, is_crit: bool = false) -> void:
+	var mag: float = clampf(float(dmg) * (0.28 if is_crit else 0.14), 1.5, 8.0)
+	_shake_strength = maxf(_shake_strength, mag)
+	_shake_timer = maxf(_shake_timer, 0.16 if is_crit else 0.10)
+	if is_crit:
+		_hit_stop_timer = 0.045
 
 
 func add_vfx(ev: Dictionary) -> void:
@@ -265,7 +286,16 @@ func add_vfx(ev: Dictionary) -> void:
 
 
 func step_render(delta: float, p_local_time: float, my_player: MMOPlayerState) -> void:
+	if _hit_stop_timer > 0.0:
+		_hit_stop_timer = maxf(0.0, _hit_stop_timer - delta)
+		return
 	local_time = p_local_time
+	if _shake_timer > 0.0:
+		_shake_timer = maxf(0.0, _shake_timer - delta)
+		_camera.offset = Vector2(randf_range(-_shake_strength, _shake_strength), randf_range(-_shake_strength, _shake_strength))
+		if _shake_timer <= 0.0:
+			_camera.offset = Vector2.ZERO
+			_shake_strength = 0.0
 	for i in range(_vfx_list.size() - 1, -1, -1):
 		_vfx_list[i]["ttl"] = float(_vfx_list[i]["ttl"]) - delta
 		if float(_vfx_list[i]["ttl"]) <= 0.0:
@@ -451,14 +481,14 @@ func _class_row(cid: String) -> int:
 func _mob_sprite_coord(def_id: String, anim_f: int) -> Vector2i:
 	match def_id:
 		"crypt_rat": return Vector2i(0 + anim_f, 0)
-		"cobweb_spinner", "mycelial_lurker": return Vector2i(2 + anim_f, 0)
-		"sepulchre_hound", "gloom_jackal", "abyss_hound": return Vector2i(4 + anim_f, 0)
-		"hollow_thrall", "tomb_stalker", "crypt_vampire": return Vector2i(0 + anim_f, 1)
-		"rusted_sentinel", "iron_golem_shard": return Vector2i(2 + anim_f, 1)
+		"cobweb_spinner", "mycelial_lurker", "gloom_widow": return Vector2i(2 + anim_f, 0)
+		"sepulchre_hound", "gloom_jackal", "abyss_hound", "blight_stalker": return Vector2i(4 + anim_f, 0)
+		"hollow_thrall", "tomb_stalker", "crypt_vampire", "dread_knight": return Vector2i(0 + anim_f, 1)
+		"rusted_sentinel", "iron_golem_shard", "marrow_golem": return Vector2i(2 + anim_f, 1)
 		"ossuary_brute", "sanctum_reaver": return Vector2i(4 + anim_f, 1)
-		"slinger_goblin", "crossbow_ghoul", "dread_arbalester": return Vector2i(0 + anim_f, 2)
-		"bone_acolyte", "plague_shaman", "void_cantor": return Vector2i(2 + anim_f, 2)
-		"cinder_imp", "ash_cultist": return Vector2i(4 + anim_f, 2)
+		"slinger_goblin", "crossbow_ghoul", "dread_arbalester", "ash_bomber": return Vector2i(0 + anim_f, 2)
+		"bone_acolyte", "plague_shaman", "void_cantor", "soul_siphon": return Vector2i(2 + anim_f, 2)
+		"cinder_imp", "ash_cultist", "ember_wraith", "cinder_wyrmling": return Vector2i(4 + anim_f, 2)
 		"rot_warden_boss": return Vector2i(0 + anim_f, 3)
 		"ashen_archon_boss": return Vector2i(2 + anim_f, 3)
 		_: return Vector2i(4 + anim_f, 3)

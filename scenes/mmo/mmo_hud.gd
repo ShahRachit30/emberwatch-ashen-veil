@@ -39,6 +39,7 @@ var _skill_buttons: Array[Button] = []
 var _dash_btn: Button
 var _pot_btn: Button
 var _interact_btn: Button
+var _talent_btn: Button
 var _hotbar_panel: PanelContainer
 var _menu_panel: PanelContainer
 var _chat_panel: PanelContainer
@@ -206,6 +207,9 @@ func sync_state(
 	var dcd := float(me_data.get("dash_cd", 0.0))
 	_dash_btn.text = "SPC\n%.1fs" % dcd if dcd > 0.05 else "SPC\nDash"
 	_dash_btn.disabled = dcd > 0.05
+	if _talent_btn != null:
+		var t_pts: int = int(me_data.get("unspent_talents", 0))
+		_talent_btn.text = ("Talents (+%d)" % t_pts) if t_pts > 0 else "Talents [T]"
 
 	var qs: Dictionary = me_data.get("quests", {})
 	var qlines: Array[String] = []
@@ -405,7 +409,7 @@ func _build_widgets() -> void:
 
 	_menu_panel = PanelContainer.new()
 	_menu_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_menu_panel.offset_left = -336
+	_menu_panel.offset_left = -410
 	_menu_panel.offset_right = -12
 	_menu_panel.offset_top = -72
 	_menu_panel.offset_bottom = -12
@@ -419,6 +423,13 @@ func _build_widgets() -> void:
 	bag_btn.add_theme_font_size_override("font_size", 12)
 	bag_btn.pressed.connect(func() -> void: get_parent().call("_open_inventory_modal"))
 	mrow.add_child(bag_btn)
+	_talent_btn = Button.new()
+	_talent_btn.text = "Talents [T]"
+	_talent_btn.custom_minimum_size = Vector2(78, 48)
+	_talent_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_talent_btn.add_theme_font_size_override("font_size", 12)
+	_talent_btn.pressed.connect(func() -> void: get_parent().call("_open_talents_modal"))
+	mrow.add_child(_talent_btn)
 	var quest_btn := Button.new()
 	quest_btn.text = "Quests [L]"
 	quest_btn.custom_minimum_size = Vector2(76, 48)

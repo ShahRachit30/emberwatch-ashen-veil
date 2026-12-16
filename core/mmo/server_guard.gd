@@ -8,7 +8,8 @@ const ALLOWED_EQ_SLOTS := ["weapon", "armour", "trinket_1", "trinket_2"]
 const ALLOWED_NPC_KINDS := [
 	"accept_quest", "turnin_quest", "buy_potion",
 	"upgrade_weapon", "upgrade_armour", "sell_bag", "switch_class",
-	"enter_rift", "leave_rift", "join_party", "leave_party"
+	"enter_rift", "leave_rift", "join_party", "leave_party",
+	"socket_gem", "choose_talent"
 ]
 
 var _rate_cfg: Dictionary = {}
@@ -278,6 +279,19 @@ static func validate_npc_action(
 		return {"ok": true, "kind": kind, "raw": d}
 	elif kind == "leave_party" or kind == "leave_rift":
 		return {"ok": true, "kind": kind, "raw": d}
+	elif kind == "choose_talent":
+		var tid_v: Variant = d.get("talent_id", null)
+		if not (tid_v is String) or not StatusSystem.TALENT_DEFS.has(str(tid_v)):
+			return {"ok": false, "reason": "invalid_talent_id"}
+		return {"ok": true, "kind": kind, "raw": d}
+	elif kind == "socket_gem":
+		required_role = "vendor"
+		var sl_v: Variant = d.get("slot", null)
+		var gem_v: Variant = d.get("gem_id", null)
+		if not (sl_v is String) or not (str(sl_v) in ["weapon", "armour"]):
+			return {"ok": false, "reason": "invalid_socket_slot"}
+		if not (gem_v is String) or not (str(gem_v) in ["ruby_shard", "onyx_ward", "sapphire_spark"]):
+			return {"ok": false, "reason": "invalid_gem_id"}
 	elif kind == "enter_rift":
 		var zid_r: String = ps.zone_id
 		if not zones.has(zid_r):

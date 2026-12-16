@@ -242,6 +242,24 @@ func damage_monster(world: MMOServerWorld, ps: MMOPlayerState, m: MMOMonsterStat
 	if not status_id.is_empty():
 		StatusSystem.apply_status(m.statuses, status_id, status_dur, 3)
 
+	# Knockback non-boss monsters away from attacker when walkable
+	var kb_dist: float = (12.0 if is_crit else 6.0) * (0.25 if m.is_boss or m.is_elite else 1.0)
+	if kb_dist >= 2.0 and world.zones.has(m.zone_id):
+		var kb_dir: Vector2 = (m.pos - ps.pos).normalized()
+		if kb_dir.length_squared() > 0.1:
+			var cand_kb: Vector2 = m.pos + kb_dir * kb_dist
+			if MMOZoneBuilder.is_world_walkable(world.zones[m.zone_id], cand_kb, 7.0):
+				m.pos = cand_kb
+
+	world.emit_event({
+		"type": "vfx",
+		"kind": "hit_impact",
+		"zone_id": m.zone_id,
+		"pos": m.pos,
+		"crit": is_crit,
+		"dmg": dmg,
+		"color": "#ffd25a" if is_crit else "#ffffff",
+	})
 	world.emit_event({
 		"type": "combat_text",
 		"zone_id": m.zone_id,
@@ -255,7 +273,11 @@ func damage_monster(world: MMOServerWorld, ps: MMOPlayerState, m: MMOMonsterStat
 
 
 func damage_player(world: MMOServerWorld, ps: MMOPlayerState, raw_dmg: int, source_name: String, status_id: String, status_dur: float) -> void:
-	if not ps.alive or ps.invuln_timer > 0.0:
+	if not ps.alive:
+		return
+	if ps.invuln_timer > 0.0:
+		world.emit_event({"type": "vfx", "kind": "iframe", "zone_id": ps.zone_id, "pos": ps.pos, "color": "#66e0ff"})
+		world.emit_event({"type": "combat_text", "zone_id": ps.zone_id, "pos": ps.pos, "text": "EVADE", "kind": "iframe"})
 		return
 	var core: Player = ps.core
 	var eva: float = core.stats.get_stat("evasion", 5.0)
@@ -268,6 +290,7 @@ func damage_player(world: MMOServerWorld, ps: MMOPlayerState, raw_dmg: int, sour
 	ps.hp = maxi(0, ps.hp - dmg)
 	if not status_id.is_empty():
 		StatusSystem.apply_status(ps.statuses, status_id, status_dur, 2)
+	world.emit_event({"type": "vfx", "kind": "player_hit", "zone_id": ps.zone_id, "pos": ps.pos, "dmg": dmg, "color": "#ff4040"})
 	world.emit_event({"type": "combat_text", "zone_id": ps.zone_id, "pos": ps.pos, "text": "-" + str(dmg), "kind": "player_hurt"})
 	if ps.hp <= 0:
 		kill_player(world, ps, source_name)

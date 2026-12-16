@@ -7,6 +7,7 @@ signal input_packet_ready(move_vec: Vector2, aim_pos: Vector2, cast_slot: int, d
 signal open_inventory_requested
 signal open_quest_requested
 signal open_party_requested
+signal open_talents_requested
 signal open_settings_requested
 signal close_modals_requested
 signal focus_chat_requested
@@ -76,5 +77,6 @@ func handle_unhandled_key(event: InputEvent, modal_open: bool, chat_has_focus: b
 		KEY_I: open_inventory_requested.emit()
 		KEY_L: open_quest_requested.emit()
 		KEY_P: open_party_requested.emit()
+		KEY_T: open_talents_requested.emit()
 		KEY_ENTER: focus_chat_requested.emit()
 		KEY_ESCAPE: open_settings_requested.emit()

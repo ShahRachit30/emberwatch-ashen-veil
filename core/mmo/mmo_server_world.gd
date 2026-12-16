@@ -92,7 +92,12 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 	var gold: int = 50
 	var weapon_upg: int = 0
 	var armour_upg: int = 0
-	var quests_state: Dictionary = {"q_rats": {"status": "available", "count": 0}}
+	var quests_state: Dictionary = {
+		"q_rats": {"status": "available", "count": 0},
+		"q_chain_ember_1": {"status": "available", "count": 0},
+		"q_rift_delver": {"status": "available", "count": 0},
+		"q_bounty_hounds": {"status": "available", "count": 0},
+	}
 
 	if not saved_dict.is_empty():
 		p_obj = Player.from_dict(saved_dict.get("player_core", {}))

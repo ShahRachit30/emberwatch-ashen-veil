@@ -31,6 +31,8 @@ var statuses: Dictionary = {} # status_id -> {"dur": float, "pot": int, "tick": 
 var status_list: Array[String] = [] # populated on client from snapshot
 var buffs: Dictionary = {} # buff_id -> {"dur": float, "mods": Dict}
 var quests: Dictionary = {}
+var talents: Dictionary = {} # talent_id -> rank int
+var unspent_talents: int = 0
 var alive: bool = true
 var respawn_timer: float = 0.0
 var anim_t: float = 0.0
@@ -107,6 +109,8 @@ func to_me_dict() -> Dictionary:
 		"weapon_upgrade": weapon_upgrade,
 		"armour_upgrade": armour_upgrade,
 		"quests": quests.duplicate(true),
+		"talents": talents.duplicate(true),
+		"unspent_talents": unspent_talents,
 		"party_id": party_id,
 		"rift": rift_summary.duplicate(true),
 		"player_core": core.to_dict(),

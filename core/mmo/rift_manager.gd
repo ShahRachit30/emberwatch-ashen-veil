@@ -154,6 +154,7 @@ func complete_rift(world: MMOServerWorld, inst: RiftInstance) -> void:
 		if ps.rift_instance_id == inst.instance_id:
 			ps.gold += bonus_g
 			world.quest_sys.grant_xp(world, ps, bonus_xp)
+			world.quest_sys.advance_quests(world, ps, "__rift_clear__")
 			_eject_player_to_hub(world, ps)
 			world.emit_event({
 				"type": "rift_ended",

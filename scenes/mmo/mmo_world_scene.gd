@@ -68,6 +68,7 @@ func _ready() -> void:
 
 	if not is_dedicated_server:
 		_sync_views()
+		AudioBus.set_zone_ambient(_current_zone_id)
 
 
 func _wire_client_signals() -> void:
@@ -78,6 +79,7 @@ func _wire_client_signals() -> void:
 	input_ctrl.open_inventory_requested.connect(_open_inventory_modal)
 	input_ctrl.open_quest_requested.connect(_open_quest_modal)
 	input_ctrl.open_party_requested.connect(_open_party_modal)
+	input_ctrl.open_talents_requested.connect(_open_talents_modal)
 	input_ctrl.open_settings_requested.connect(func() -> void: open_settings_requested.emit())
 	input_ctrl.close_modals_requested.connect(hud.close_modals)
 	input_ctrl.focus_chat_requested.connect(func() -> void: hud.chat_input.grab_focus())
@@ -162,6 +164,7 @@ func _on_snapshot_received(snap: Dictionary) -> void:
 		return
 	_current_zone_id = _client_net.current_zone_id
 	_me_data = _client_net.me_data
+	AudioBus.set_zone_ambient(_current_zone_id)
 
 
 func _on_events_received(events: Array) -> void:
@@ -197,18 +200,27 @@ func _on_events_received(events: Array) -> void:
 				elif kind == "loot":
 					col = Color(1.0, 0.88, 0.40)
 					AudioBus.play_sfx("pickup")
+				elif kind == "iframe":
+					col = Color(0.45, 0.90, 1.0)
 				var pos_v: Variant = ev["pos"]
 				var p2: Vector2 = pos_v if pos_v is Vector2 else Vector2(float(pos_v[0]), float(pos_v[1]))
-				renderer.add_popup(p2 + Vector2(-40, -14), str(ev["text"]), col, 0.85)
+				var pop_sz: int = 14 if kind == "crit" else 11
+				renderer.add_popup(p2 + Vector2(-45, -16), str(ev["text"]), col, 0.95 if kind == "crit" else 0.85, pop_sz)
 			"vfx":
 				renderer.add_vfx(ev)
+				var vkind := str(ev.get("kind", ""))
+				if vkind == "hit_impact":
+					renderer.trigger_shake(int(ev.get("dmg", 4)), bool(ev.get("crit", false)))
+				elif vkind == "player_hit":
+					renderer.trigger_shake(int(ev.get("dmg", 6)), false)
 			"level_up":
 				AudioBus.play_sfx("levelup")
 				var pos_v: Variant = ev["pos"]
 				var p2: Vector2 = pos_v if pos_v is Vector2 else Vector2(float(pos_v[0]), float(pos_v[1]))
-				renderer.add_popup(p2 + Vector2(-40, -24), "LEVEL %d!" % int(ev["level"]), Color(1.0, 0.9, 0.35), 1.3)
+				renderer.add_popup(p2 + Vector2(-40, -24), "LEVEL %d!" % int(ev["level"]), Color(1.0, 0.9, 0.35), 1.3, 14)
 			"zone_changed":
 				_current_zone_id = str(ev["zone_id"])
+				AudioBus.set_zone_ambient(_current_zone_id)
 				AudioBus.play_sfx("step")
 			"open_npc":
 				hud.open_npc_modal(str(ev["role"]), str(ev["name"]), _me_data, true)
@@ -261,3 +273,7 @@ func _open_quest_modal() -> void:
 
 func _open_party_modal() -> void:
 	hud.open_party_modal(_current_zone_id, renderer.parsed_players, _me_data)
+
+
+func _open_talents_modal() -> void:
+	MMOModals.open_talents_modal(hud, _me_data)

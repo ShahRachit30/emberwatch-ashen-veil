@@ -40,7 +40,9 @@
     "death_gold_loss_ratio": 0.1,
     "collision_radius_px": 7.0,
     "xp_base": 35.0,
-    "xp_exponent": 1.5
+    "xp_exponent": 1.5,
+    "max_level": 20,
+    "talent_interval_levels": 2
   },
   "combat": {
     "base_hit_chance": 84.0,
@@ -55,7 +57,9 @@
     "upgrade_armour_per_level": 3,
     "max_gear_upgrade": 5,
     "gear_upgrade_base_cost": 40,
-    "potion_cost": 25
+    "potion_cost": 25,
+    "socket_cost": 60,
+    "max_item_sockets": 2
   },
   "monsters": {
     "respawn_normal_sec": 18.0,

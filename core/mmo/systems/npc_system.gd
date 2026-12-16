@@ -4,6 +4,13 @@ extends RefCounted
 ## Handles Marshal Vance quests, Blacksmith upgrades/sales, and Class Trainer switching.
 
 
+const GEM_DEFS: Dictionary = {
+	"ruby_shard": {"id": "ruby_shard", "name": "Ruby Shard", "modifiers": {"power": 8, "crit_chance": 4}},
+	"onyx_ward": {"id": "onyx_ward", "name": "Onyx Ward", "modifiers": {"armour": 10, "max_hp": 12}},
+	"sapphire_spark": {"id": "sapphire_spark", "name": "Sapphire Spark", "modifiers": {"accuracy": 8, "speed": 6}},
+}
+
+
 func handle_npc_action(world: MMOServerWorld, peer_id: int, act: Variant, enforce_distance: bool = true, check_rate: bool = false) -> bool:
 	if check_rate and not world.guard.consume_rate(peer_id, "npc", world.world_time):
 		return false
@@ -44,7 +51,11 @@ func handle_npc_action(world: MMOServerWorld, peer_id: int, act: Variant, enforc
 			if not ps.quests.has(qid) or str(ps.quests[qid]["status"]) != "ready":
 				return false
 			var qdef: Dictionary = world.data.quests[qid]
-			ps.quests[qid]["status"] = "completed"
+			if bool(qdef.get("repeatable", false)):
+				ps.quests[qid]["status"] = "available"
+				ps.quests[qid]["count"] = 0
+			else:
+				ps.quests[qid]["status"] = "completed"
 			ps.gold += int(qdef.get("reward_gold", 50))
 			world.quest_sys.grant_xp(world, ps, int(qdef.get("reward_xp", 80)))
 			var rew_id: String = str(qdef.get("reward_item", ""))
@@ -52,10 +63,13 @@ func handle_npc_action(world: MMOServerWorld, peer_id: int, act: Variant, enforc
 				var it := LootGenerator.create_item_by_id(world.alloc_id(), rew_id, world.data, "rare", true)
 				if it != null:
 					core.inventory.add_auto(it)
+			var chain_next: String = str(qdef.get("chain_next", ""))
+			if not chain_next.is_empty() and world.data.quests.has(chain_next) and not ps.quests.has(chain_next):
+				ps.quests[chain_next] = {"status": "available", "count": 0}
 			for q_entry_v in world.data.quests_list:
 				var q_entry: Dictionary = q_entry_v
 				var nid: String = str(q_entry["id"])
-				if not ps.quests.has(nid):
+				if not ps.quests.has(nid) and not str(q_entry.get("id", "")).begins_with("q_chain_ember_2") and not str(q_entry.get("id", "")).begins_with("q_chain_ember_3"):
 					ps.quests[nid] = {"status": "available", "count": 0}
 					break
 		"buy_potion":
@@ -122,6 +136,31 @@ func handle_npc_action(world: MMOServerWorld, peer_id: int, act: Variant, enforc
 		"leave_party":
 			ps.party_id = ""
 			world.emit_event({"type": "chat", "zone_id": "all", "peer_id": ps.peer_id, "sender": "PARTY", "text": "Left party (playing solo)."})
+		"socket_gem":
+			var slot_k: String = str(d.get("slot", "weapon"))
+			var gem_id: String = str(d.get("gem_id", "ruby_shard"))
+			if not (slot_k in ["weapon", "armour"]) or not GEM_DEFS.has(gem_id):
+				return false
+			var eq_item: ItemInstance = core.equipment.get(slot_k, null)
+			if eq_item == null:
+				return false
+			var sock_cost: int = int(combat_cfg.get("socket_cost", 60))
+			var max_socks: int = int(combat_cfg.get("max_item_sockets", 2))
+			if ps.gold < sock_cost or eq_item.sockets.size() >= max_socks:
+				return false
+			ps.gold -= sock_cost
+			eq_item.sockets.append((GEM_DEFS[gem_id] as Dictionary).duplicate(true))
+		"choose_talent":
+			var tid: String = str(d.get("talent_id", ""))
+			if ps.unspent_talents <= 0 or not StatusSystem.TALENT_DEFS.has(tid):
+				return false
+			var tdef: Dictionary = StatusSystem.TALENT_DEFS[tid]
+			var cur_r: int = int(ps.talents.get(tid, 0))
+			if cur_r >= int(tdef.get("max_rank", 3)):
+				return false
+			ps.talents[tid] = cur_r + 1
+			ps.unspent_talents -= 1
+			world.emit_event({"type": "chat", "zone_id": ps.zone_id, "peer_id": ps.peer_id, "sender": "TALENT", "text": "Learned %s (Rank %d)." % [str(tdef["name"]), cur_r + 1]})
 		_:
 			return false
 	StatusSystem.recompute_player_derived(ps)

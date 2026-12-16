@@ -154,7 +154,7 @@ func _draw() -> void:
 		var it: ItemInstance = inventory.items_by_uid[uid]
 		var col := _rarity_color(it.rarity)
 		var is_sel := uid == selected_uid
-		for off in it.get_cells(it.rotation):
+		for off in it.get_rotated_cells(it.rotation):
 			var cx: int = it.bag_pos.x + off.x
 			var cy: int = it.bag_pos.y + off.y
 			var r := Rect2(cx * CELL_PX + 2, cy * CELL_PX + 2, CELL_PX - 4, CELL_PX - 4)
@@ -167,7 +167,7 @@ func _draw() -> void:
 	if _dragging_uid >= 0 and inventory.items_by_uid.has(_dragging_uid):
 		var dit: ItemInstance = inventory.items_by_uid[_dragging_uid]
 		var gcol := Color(0.32, 0.92, 0.45, 0.45) if _hover_valid else Color(0.95, 0.25, 0.25, 0.45)
-		for off in dit.get_cells(dit.rotation):
+		for off in dit.get_rotated_cells(dit.rotation):
 			var gx: int = _hover_cell.x + off.x
 			var gy: int = _hover_cell.y + off.y
 			if gx >= 0 and gx < InventoryGrid.WIDTH and gy >= 0 and gy < InventoryGrid.HEIGHT:
