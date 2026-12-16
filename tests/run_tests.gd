@@ -21,6 +21,7 @@ func _init() -> void:
 	_test_mmo_server_world(data)
 	_test_mmo_security_and_hardening(data)
 	_test_mmo_models_and_determinism(data)
+	_test_phase3_networking_and_bandwidth(data)
 	_test_generator_fuzz_and_perf(data)
 
 	print("\n=== TEST SUMMARY: %d assertions, %d failures ===" % [_assertions, _failures])
@@ -343,6 +344,98 @@ func _test_mmo_models_and_determinism(data: GameData) -> void:
 			w.step(0.05)
 		snaps.append(JSON.stringify(w.build_zone_snapshot("ashen_outskirts", 1), "", false))
 	_assert(snaps[0] == snaps[1], "Fixed-seed MMOServerWorld simulation must produce identical snapshots")
+
+
+func _test_phase3_networking_and_bandwidth(data: GameData) -> void:
+	print("[6f/7] Testing Interest Mgmt, Delta Snapshots, Interpolation, Prediction & Lossy Net...")
+	var mmo := MMOServerWorld.new()
+	mmo.initialize(data, 9001, false)
+	var p1: MMOPlayerState = mmo.register_player(10, "LocalHero", "warden")
+	var p2: MMOPlayerState = mmo.register_player(20, "RemoteHero", "rogue")
+	p1.zone_id = "ashen_outskirts"
+	p2.zone_id = "ashen_outskirts"
+	p1.pos = Vector2(200, 200)
+	p2.pos = Vector2(1200, 1200) # > 460 px interest radius
+
+	# 1. Interest management culls far players & non-boss monsters
+	var snap_far := mmo.build_full_snapshot("ashen_outskirts", 10)
+	_assert((snap_far["players"] as Array).size() == 1, "Out-of-radius peer culled by interest management (count=%d)" % (snap_far["players"] as Array).size())
+	p2.pos = Vector2(260, 200)
+	var snap_near := mmo.build_full_snapshot("ashen_outskirts", 10)
+	_assert((snap_near["players"] as Array).size() == 2, "In-radius peer included by interest management")
+	for pd_v in snap_near["players"]:
+		var pd: Dictionary = pd_v
+		var pa: Array = pd["p"]
+		_assert(typeof(pa[0]) == TYPE_INT and typeof(pa[1]) == TYPE_INT, "Snapshot positions are quantised ints")
+
+	# 2. Simulated 80ms latency + 20% delta packet loss with prediction & interpolation
+	var cnet := ClientNetState.new()
+	cnet.configure(data.mmo_balance)
+	var pcfg: Dictionary = data.mmo_balance.get("player", {})
+	var zdata: Dictionary = mmo.zones["ashen_outskirts"]
+
+	var full_bytes_total: int = 0
+	var delta_bytes_total: int = 0
+	var delta_count: int = 0
+	var delayed_queue: Array[Dictionary] = [] # {"deliver_ms": float, "pkt": Dictionary}
+	var sim_ms: float = 0.0
+	var tick_ms: float = 50.0 # 20 Hz
+
+	var join_full := mmo.build_full_snapshot("ashen_outskirts", 10)
+	full_bytes_total += var_to_bytes(join_full).size()
+	_assert(cnet.ingest_packet(join_full, 10, 0.0, zdata, pcfg), "Initial full snapshot ingested")
+
+	for tick in range(40):
+		sim_ms += tick_ms
+		var move_p1 := Vector2(1.0, 0.0) if tick < 25 else Vector2.ZERO
+		var move_p2 := Vector2(0.0, 1.0) if tick < 30 else Vector2.ZERO
+		var in_seq: int = cnet.predict_local_step(0.05, move_p1, zdata, pcfg)
+		# Deliver client input (server processes slightly behind)
+		mmo.handle_input_rpc(10, move_p1, p1.pos + Vector2(60, 0), -1, false, false, false, in_seq, cnet.last_acked_snap_seq)
+		mmo.handle_input_rpc(20, move_p2, p2.pos + Vector2(0, 60), -1, false, false, false, tick + 1, 0)
+		mmo.step(0.05)
+
+		var full_ref := mmo.build_zone_snapshot("ashen_outskirts", 10, true)
+		full_bytes_total += var_to_bytes(full_ref).size()
+		var dpkt := mmo.build_delta_snapshot(10)
+		delta_bytes_total += var_to_bytes(dpkt).size()
+		delta_count += 1
+
+		# Drop 20% of unreliable delta snapshots (every 5th packet)
+		if tick % 5 != 2:
+			delayed_queue.append({"deliver_ms": sim_ms + 80.0, "pkt": dpkt})
+
+		for qi in range(delayed_queue.size() - 1, -1, -1):
+			var item: Dictionary = delayed_queue[qi]
+			if float(item["deliver_ms"]) <= sim_ms:
+				cnet.ingest_packet(item["pkt"] as Dictionary, 10, sim_ms, zdata, pcfg)
+				delayed_queue.remove_at(qi)
+
+	# Drain remaining in-flight packets & verify final consistency
+	sim_ms += 120.0
+	for item in delayed_queue:
+		cnet.ingest_packet(item["pkt"] as Dictionary, 10, sim_ms, zdata, pcfg)
+	# One clean final delta
+	var final_pkt := mmo.build_delta_snapshot(10)
+	_assert(cnet.ingest_packet(final_pkt, 10, sim_ms + 50.0, zdata, pcfg), "Client stays synchronized after packet loss without desync")
+
+	var sampled := cnet.sample_world(sim_ms + 10.0)
+	var client_p1: MMOPlayerState = null
+	var client_p2: MMOPlayerState = null
+	for cp in sampled["players"]:
+		var cps: MMOPlayerState = cp
+		if cps.peer_id == 10:
+			client_p1 = cps
+		elif cps.peer_id == 20:
+			client_p2 = cps
+	_assert(client_p1 != null and client_p1.pos.distance_to(p1.pos) < 8.0, "Local player prediction + reconciliation converged (err=%.2f)" % (client_p1.pos.distance_to(p1.pos) if client_p1 != null else 999.0))
+	_assert(client_p2 != null and client_p2.pos.distance_to(p2.pos) < 12.0, "Remote interpolated player stayed consistent across lossy ticks")
+
+	var avg_full_b: float = float(full_bytes_total) / float(delta_count + 1)
+	var avg_delta_b: float = float(delta_bytes_total) / float(delta_count)
+	var kbps_delta: float = (avg_delta_b * 20.0) / 1024.0
+	print("   Bandwidth (20Hz): full=%.0f B/pkt, delta=%.0f B/pkt (%.2f KB/s per client)" % [avg_full_b, avg_delta_b, kbps_delta])
+	_assert(avg_delta_b < avg_full_b * 0.5, "Delta snapshots must be <50% size of full snapshots")
 
 
 func _test_generator_fuzz_and_perf(data: GameData) -> void:

@@ -23,6 +23,7 @@ func _ready() -> void:
 func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStringArray) -> void:
 	var port: int = int(GameSession.data.mmo_balance.get("server", {}).get("default_port", NetworkManager.DEFAULT_PORT))
 	var ai_allies: bool = true
+	var use_ws: bool = false
 	for list_raw in [user_args, all_args]:
 		var list: PackedStringArray = list_raw
 		for a_idx in range(list.size()):
@@ -33,12 +34,16 @@ func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStrin
 					port = clampi(int(p_str), 1024, 65535)
 			elif a == "--no-ai-allies":
 				ai_allies = false
+			elif a == "--ws" or a == "--websocket":
+				use_ws = true
 
-	var err := NetworkManager.host_world(port, ai_allies)
+	var err := NetworkManager.host_world(port, ai_allies, use_ws)
 	if err != OK:
 		push_error("Dedicated server failed to bind port %d (err %d)" % [port, err])
 		get_tree().quit(1)
 		return
+
+	print("[DEDICATED SERVER] Transport: %s on port %d" % ["WebSocket" if use_ws else "ENet", port])
 
 	var world_sc: MMOWorldScene = load("res://scenes/mmo/mmo_world_scene.tscn").instantiate()
 	world_sc.is_dedicated_server = true

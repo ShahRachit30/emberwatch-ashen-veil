@@ -20,6 +20,10 @@ var spawn_ai_allies: bool = true
 var world_time: float = 0.0
 var guard: ServerGuard = ServerGuard.new()
 
+var _peer_snap_history: Dictionary = {} # peer_id -> Array[Dictionary]
+var _peer_snap_seq: Dictionary = {} # peer_id -> int
+var _peer_ack_seq: Dictionary = {} # peer_id -> int
+
 var quest_sys: QuestSystem = QuestSystem.new()
 var combat_sys: CombatSystem = CombatSystem.new()
 var loot_sys: LootSystem = LootSystem.new()
@@ -43,6 +47,9 @@ func initialize(p_data: GameData, seed_val: int = 4242, with_ai_allies: bool = t
 	telegraphs.clear()
 	loot_bags.clear()
 	pending_events.clear()
+	_peer_snap_history.clear()
+	_peer_snap_seq.clear()
+	_peer_ack_seq.clear()
 
 	for zdef_v in data.zones_list:
 		var zdef: Dictionary = zdef_v
@@ -143,6 +150,9 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 
 func unregister_player(peer_id: int) -> void:
 	guard.clear_peer(peer_id)
+	_peer_snap_history.erase(peer_id)
+	_peer_snap_seq.erase(peer_id)
+	_peer_ack_seq.erase(peer_id)
 	if players.has(peer_id):
 		var ps: MMOPlayerState = players[peer_id]
 		var nm: String = ps.player_name
@@ -160,6 +170,11 @@ func handle_hello_rpc(peer_id: int, raw_name: Variant, raw_class_id: Variant) ->
 	return true
 
 
+func record_peer_ack(peer_id: int, ack_seq: int) -> void:
+	if ack_seq > int(_peer_ack_seq.get(peer_id, 0)):
+		_peer_ack_seq[peer_id] = ack_seq
+
+
 func handle_input_rpc(
 	peer_id: int,
 	move_vec: Variant,
@@ -167,8 +182,12 @@ func handle_input_rpc(
 	cast_slot: Variant,
 	dash_pressed: Variant,
 	interact_pressed: Variant,
-	potion_pressed: Variant
+	potion_pressed: Variant,
+	input_seq: int = 0,
+	ack_snap_seq: int = -1
 ) -> bool:
+	if ack_snap_seq > 0:
+		record_peer_ack(peer_id, ack_snap_seq)
 	if not guard.consume_rate(peer_id, "input", world_time):
 		return false
 	if not players.has(peer_id):
@@ -183,6 +202,8 @@ func handle_input_rpc(
 	if not bool(vres.get("ok", false)):
 		guard.record_violation(peer_id)
 		return false
+	if input_seq > ps.last_acked_input_seq:
+		ps.last_acked_input_seq = input_seq
 	apply_player_input(
 		peer_id,
 		vres["move_vec"],
@@ -321,37 +342,107 @@ func _step_players(delta: float) -> void:
 				ps.anim_t += delta * 2.0
 
 
-func build_zone_snapshot(zone_id: String, viewer_peer_id: int) -> Dictionary:
+func build_full_snapshot(zone_id: String, viewer_peer_id: int) -> Dictionary:
+	var seq: int = int(_peer_snap_seq.get(viewer_peer_id, 0)) + 1
+	_peer_snap_seq[viewer_peer_id] = seq
+	var full: Dictionary = build_zone_snapshot(zone_id, viewer_peer_id, true)
+	full["full"] = 1
+	full["q"] = seq
+	full["t"] = int(round(world_time * 1000.0))
+	_push_peer_history(viewer_peer_id, full)
+	return full
+
+
+func build_delta_snapshot(viewer_peer_id: int) -> Dictionary:
+	if not players.has(viewer_peer_id):
+		return {}
+	var me_ps: MMOPlayerState = players[viewer_peer_id]
+	var zid: String = me_ps.zone_id
+	var hist: Array = _peer_snap_history.get(viewer_peer_id, [])
+	if hist.is_empty():
+		return build_full_snapshot(zid, viewer_peer_id)
+
+	var ack_seq: int = int(_peer_ack_seq.get(viewer_peer_id, 0))
+	var base_snap: Dictionary = {}
+	if ack_seq > 0:
+		for h_v in hist:
+			var h: Dictionary = h_v
+			if int(h.get("q", 0)) == ack_seq and str(h.get("zone_id", "")) == zid:
+				base_snap = h
+				break
+	if base_snap.is_empty():
+		var last_h: Dictionary = hist[hist.size() - 1]
+		if str(last_h.get("zone_id", "")) == zid and ack_seq <= 0:
+			base_snap = last_h
+	if base_snap.is_empty():
+		return build_full_snapshot(zid, viewer_peer_id)
+
+	var seq: int = int(_peer_snap_seq.get(viewer_peer_id, 0)) + 1
+	_peer_snap_seq[viewer_peer_id] = seq
+	var curr_full: Dictionary = build_zone_snapshot(zid, viewer_peer_id, true)
+	curr_full["full"] = 1
+	curr_full["q"] = seq
+	curr_full["t"] = int(round(world_time * 1000.0))
+	_push_peer_history(viewer_peer_id, curr_full)
+
+	return SnapshotCodec.compute_delta(base_snap, curr_full, seq, int(base_snap.get("q", 0)))
+
+
+func _push_peer_history(peer_id: int, full_snap: Dictionary) -> void:
+	if not _peer_snap_history.has(peer_id):
+		_peer_snap_history[peer_id] = []
+	var hist: Array = _peer_snap_history[peer_id]
+	hist.append(full_snap)
+	var limit: int = maxi(4, int(data.mmo_balance.get("network", {}).get("server_history_size", 16)))
+	while hist.size() > limit:
+		hist.pop_front()
+
+
+func build_zone_snapshot(zone_id: String, viewer_peer_id: int, apply_interest: bool = true) -> Dictionary:
+	var net_cfg: Dictionary = data.mmo_balance.get("network", {})
+	var interest_r: float = float(net_cfg.get("interest_radius_px", 460.0))
+	var boss_r: float = float(net_cfg.get("boss_interest_radius_px", 900.0))
+	var use_interest: bool = apply_interest and players.has(viewer_peer_id)
+	var viewer_pos: Vector2 = (players[viewer_peer_id] as MMOPlayerState).pos if use_interest else Vector2.ZERO
+
 	var p_arr: Array = []
 	for pid_v in players.keys():
-		var ps: MMOPlayerState = players[int(pid_v)]
+		var pid: int = int(pid_v)
+		var ps: MMOPlayerState = players[pid]
 		if ps.zone_id == zone_id:
-			p_arr.append(ps.to_snapshot())
+			if not use_interest or pid == viewer_peer_id or ps.pos.distance_to(viewer_pos) <= interest_r:
+				p_arr.append(ps.to_snapshot())
 
 	for ally in ai_allies:
 		if ally.zone_id == zone_id and ally.alive:
-			p_arr.append(ally.to_snapshot())
+			if not use_interest or ally.pos.distance_to(viewer_pos) <= interest_r:
+				p_arr.append(ally.to_snapshot())
 
 	var m_arr: Array = []
 	for m_v in monsters.get(zone_id, []):
 		var m: MMOMonsterState = m_v
 		if m.alive:
-			m_arr.append(m.to_snapshot())
+			var max_d: float = boss_r if m.is_boss else interest_r
+			if not use_interest or m.pos.distance_to(viewer_pos) <= max_d:
+				m_arr.append(m.to_snapshot())
 
 	var pr_arr: Array = []
 	for pr in projectiles:
 		if pr.zone_id == zone_id:
-			pr_arr.append(pr.to_snapshot())
+			if not use_interest or pr.pos.distance_to(viewer_pos) <= interest_r:
+				pr_arr.append(pr.to_snapshot())
 
 	var tg_arr: Array = []
 	for tg in telegraphs:
 		if tg.zone_id == zone_id:
-			tg_arr.append(tg.to_snapshot())
+			if not use_interest or tg.pos.distance_to(viewer_pos) <= interest_r + tg.radius:
+				tg_arr.append(tg.to_snapshot())
 
 	var bag_arr: Array = []
 	for bag in loot_bags:
 		if bag.zone_id == zone_id:
-			bag_arr.append(bag.to_snapshot())
+			if not use_interest or bag.pos.distance_to(viewer_pos) <= interest_r:
+				bag_arr.append(bag.to_snapshot())
 
 	var me_data: Dictionary = {}
 	if players.has(viewer_peer_id):

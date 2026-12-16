@@ -16,17 +16,25 @@ var local_cast_request: int = -1
 var local_dash_req: bool = false
 var local_interact_req: bool = false
 var local_potion_req: bool = false
+var current_move_vec: Vector2 = Vector2.ZERO
 var _input_send_accum: float = 0.0
+
+
+func read_move_vec(blocked: bool) -> Vector2:
+	var mv := Vector2.ZERO
+	if not blocked:
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): mv.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): mv.y += 1.0
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): mv.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): mv.x += 1.0
+	current_move_vec = mv
+	return mv
 
 
 func poll_and_emit(delta: float, modal_open: bool, chat_has_focus: bool, aim_world: Vector2) -> void:
 	var blocked: bool = modal_open or chat_has_focus
-	var move_vec := Vector2.ZERO
+	var move_vec := read_move_vec(blocked)
 	if not blocked:
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): move_vec.y -= 1.0
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): move_vec.y += 1.0
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): move_vec.x -= 1.0
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): move_vec.x += 1.0
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and local_cast_request < 0:
 			local_cast_request = 0
 

@@ -18,10 +18,12 @@ var _built_zones: Dictionary = {}
 var _current_zone_id: String = "emberwatch_hub"
 var _me_data: Dictionary = {}
 var _local_time: float = 0.0
+var _client_net: ClientNetState = ClientNetState.new()
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_client_net.configure(GameSession.data.mmo_balance)
 	for zdef_v in GameSession.data.zones_list:
 		var zdef: Dictionary = zdef_v
 		_built_zones[str(zdef["id"])] = MMOZoneBuilder.build_zone(zdef)
@@ -60,7 +62,8 @@ func _ready() -> void:
 
 func _wire_client_signals() -> void:
 	input_ctrl.input_packet_ready.connect(func(mv: Vector2, aim: Vector2, slot: int, dash: bool, inter: bool, pot: bool) -> void:
-		net_session.send_input(mv, aim, slot, dash, inter, pot)
+		var seq: int = _client_net.next_input_seq
+		net_session.send_input(mv, aim, slot, dash, inter, pot, seq, _client_net.last_acked_snap_seq)
 	)
 	input_ctrl.open_inventory_requested.connect(_open_inventory_modal)
 	input_ctrl.open_quest_requested.connect(_open_quest_modal)
@@ -90,7 +93,14 @@ func _physics_process(delta: float) -> void:
 	var modal_open: bool = hud.has_modal_open()
 	var chat_focus: bool = hud.chat_input.has_focus()
 	var aim_world: Vector2 = renderer.screen_to_world(get_viewport().get_mouse_position(), get_viewport_rect().size)
+	var active_mv: Vector2 = input_ctrl.read_move_vec(modal_open or chat_focus)
+	var zdata: Dictionary = _built_zones.get(_current_zone_id, {})
+	var player_cfg: Dictionary = GameSession.data.mmo_balance.get("player", {})
+	_client_net.predict_local_step(delta, active_mv, zdata, player_cfg)
 	input_ctrl.poll_and_emit(delta, modal_open, chat_focus, aim_world)
+
+	var sampled: Dictionary = _client_net.sample_world(float(Time.get_ticks_msec()))
+	renderer.apply_sampled_world(sampled, net_session.local_peer_id(), _current_zone_id)
 
 	var my_p: MMOPlayerState = _find_local_player()
 	renderer.step_render(delta, _local_time, my_p)
@@ -104,11 +114,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_snapshot_received(snap: Dictionary) -> void:
-	_current_zone_id = str(snap.get("zone_id", _current_zone_id))
-	if snap.has("me") and not (snap["me"] as Dictionary).is_empty():
-		_me_data = snap["me"]
-	if renderer != null:
-		renderer.apply_snapshot(snap, net_session.local_peer_id())
+	var zdata: Dictionary = _built_zones.get(_current_zone_id, {})
+	var player_cfg: Dictionary = GameSession.data.mmo_balance.get("player", {})
+	var applied: bool = _client_net.ingest_packet(snap, net_session.local_peer_id(), float(Time.get_ticks_msec()), zdata, player_cfg)
+	if not applied:
+		return
+	_current_zone_id = _client_net.current_zone_id
+	_me_data = _client_net.me_data
 
 
 func _on_events_received(events: Array) -> void:

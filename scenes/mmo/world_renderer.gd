@@ -274,6 +274,20 @@ func setup(p_built_zones: Dictionary) -> void:
 	_world_root.add_child(_camera)
 
 
+func apply_sampled_world(sampled: Dictionary, my_id: int, zone_id: String) -> void:
+	local_peer_id = my_id
+	if current_zone_id != zone_id:
+		current_zone_id = zone_id
+		var zdef: Dictionary = built_zones.get(current_zone_id, {}).get("def", {})
+		if _canvas_mod != null:
+			_canvas_mod.color = Color.from_string(str(zdef.get("ambient", "#908882")), Color(0.6, 0.6, 0.6))
+	parsed_players = sampled["players"]
+	parsed_monsters = sampled["monsters"]
+	parsed_projectiles = sampled["projectiles"]
+	parsed_telegraphs = sampled["telegraphs"]
+	parsed_loot_bags = sampled["loot_bags"]
+
+
 func apply_snapshot(snap: Dictionary, my_id: int) -> void:
 	local_peer_id = my_id
 	current_zone_id = str(snap.get("zone_id", current_zone_id))

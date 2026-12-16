@@ -33,7 +33,7 @@ func to_snapshot() -> Dictionary:
 		"l": level,
 		"a": 1 if alive else 0,
 		"mv": 1,
-		"at": snappedf(anim_t, 0.05),
+		"at": int(anim_t) % 2,
 		"aa": 0.0,
 		"cp": 0.0,
 		"s": [],

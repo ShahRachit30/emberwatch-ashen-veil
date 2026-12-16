@@ -22,3 +22,12 @@
 2. **Client Scene Split (`NetSession` + `MMOModals`)**:
    - Split `MMOWorldScene` into `NetSession`, `WorldRenderer`, `InputController`, `MMOHud`, and `MMOModals` so every script in `core/mmo/` and `scenes/mmo/` stays well under 500 lines.
    - All `@rpc` endpoints live on the `NetSession` child node (`/root/Main/MMOWorldScene/NetSession`) instantiated identically on dedicated servers, hosts, and clients.
+
+## Phase 3: Networking Quality
+
+1. **ACK-Indexed Delta Snapshots**:
+   - `MMOServerWorld` keeps a rolling 16-frame snapshot history per peer and diffs against the peer's latest acknowledged `q` (`ack_seq` carried inside `rpc_submit_input`) rather than discarding all packets after an unreliable drop.
+   - `ClientNetState` mirrors a rolling history by `q` so delayed deltas against older acknowledged bases apply without stalls. Full snapshots are reserved for initial join, `zone_changed`, and reliable inventory/NPC state mutations.
+
+2. **WebSocket + ENet Transport Abstraction**:
+   - `NetworkManager` auto-selects `WebSocketMultiplayerPeer` on Web (`OS.has_feature("web")`) and supports switching between `ENetMultiplayerPeer` (UDP) and WebSocket URLs (`ws://` / `wss://`) in both the lobby (`TitleScreen`) and dedicated server (`--ws`).

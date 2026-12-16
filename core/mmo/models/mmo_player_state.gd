@@ -38,6 +38,7 @@ var moving: bool = false
 var attack_anim: float = 0.0
 var is_ai: bool = false
 var level: int = 1
+var last_acked_input_seq: int = 0
 
 
 func to_snapshot() -> Dictionary:
@@ -56,9 +57,9 @@ func to_snapshot() -> Dictionary:
 		"l": core.level if core != null else level,
 		"a": 1 if alive else 0,
 		"mv": 1 if moving else 0,
-		"at": snappedf(anim_t, 0.05),
-		"aa": snappedf(attack_anim, 0.02),
-		"cp": snappedf(c_pct, 0.02),
+		"at": (int(anim_t) % 4) if (moving or attack_anim > 0.0) else 0,
+		"aa": snappedf(attack_anim, 0.05),
+		"cp": snappedf(c_pct, 0.05),
 		"s": st_arr,
 		"ai": 1 if is_ai else 0,
 	}
@@ -92,6 +93,9 @@ static func from_snapshot(d: Dictionary) -> MMOPlayerState:
 func to_me_dict() -> Dictionary:
 	return {
 		"zone_id": zone_id,
+		"px": int(round(pos.x)),
+		"py": int(round(pos.y)),
+		"ak": last_acked_input_seq,
 		"gold": gold,
 		"xp": core.xp,
 		"xp_to_next": core.xp_to_next,

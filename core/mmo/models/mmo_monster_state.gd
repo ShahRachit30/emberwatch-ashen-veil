@@ -52,9 +52,9 @@ func to_snapshot() -> Dictionary:
 		"mh": max_hp,
 		"e": 1 if is_elite else 0,
 		"b": 1 if is_boss else 0,
-		"at": snappedf(anim_t, 0.05),
+		"at": (int(anim_t) % 2) if (not aggro.is_empty() or cast_timer > 0.0) else 0,
 		"cn": cast_name,
-		"cp": snappedf(c_pct, 0.02),
+		"cp": snappedf(c_pct, 0.05),
 		"s": statuses.keys(),
 	}
 

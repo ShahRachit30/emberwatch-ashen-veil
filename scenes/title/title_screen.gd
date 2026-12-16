@@ -9,6 +9,9 @@ signal open_settings_requested
 var _name_input: LineEdit
 var _ip_input: LineEdit
 var _port_input: LineEdit
+var _ws_url_input: LineEdit
+var _transport_toggle: CheckButton
+var _enet_row: HBoxContainer
 var _ai_allies_chk: CheckButton
 var _selected_class: String = "warden"
 var _class_buttons: Dictionary = {}
@@ -192,19 +195,33 @@ func _build_ui() -> void:
 	join_hdr.add_theme_font_size_override("font_size", 16)
 	rv.add_child(join_hdr)
 
-	var addr_row := HBoxContainer.new()
-	addr_row.add_theme_constant_override("separation", 8)
+	_transport_toggle = CheckButton.new()
+	_transport_toggle.text = "Use WebSocket Server URL (Web / Relay)"
+	_transport_toggle.button_pressed = NetworkManager.is_web_platform()
+	_transport_toggle.disabled = NetworkManager.is_web_platform()
+	_transport_toggle.toggled.connect(func(_on: bool) -> void: _refresh_transport_ui())
+	rv.add_child(_transport_toggle)
+
+	_enet_row = HBoxContainer.new()
+	_enet_row.add_theme_constant_override("separation", 8)
 	_ip_input = LineEdit.new()
 	_ip_input.text = "127.0.0.1"
 	_ip_input.placeholder_text = "Server IP"
 	_ip_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ip_input.custom_minimum_size = Vector2(0, 42)
-	addr_row.add_child(_ip_input)
+	_enet_row.add_child(_ip_input)
 	_port_input = LineEdit.new()
 	_port_input.text = "7777"
 	_port_input.custom_minimum_size = Vector2(88, 42)
-	addr_row.add_child(_port_input)
-	rv.add_child(addr_row)
+	_enet_row.add_child(_port_input)
+	rv.add_child(_enet_row)
+
+	_ws_url_input = LineEdit.new()
+	_ws_url_input.text = NetworkManager.server_url
+	_ws_url_input.placeholder_text = "Server URL (e.g. wss://your-server.example/ws or ws://127.0.0.1:7777)"
+	_ws_url_input.custom_minimum_size = Vector2(0, 42)
+	rv.add_child(_ws_url_input)
+	_refresh_transport_ui()
 
 	var join_btn := Button.new()
 	join_btn.text = "JOIN SERVER"
@@ -247,6 +264,14 @@ func _refresh() -> void:
 	]
 
 
+func _refresh_transport_ui() -> void:
+	var use_ws: bool = NetworkManager.is_web_platform() or (_transport_toggle != null and _transport_toggle.button_pressed)
+	if _enet_row != null:
+		_enet_row.visible = not use_ws
+	if _ws_url_input != null:
+		_ws_url_input.visible = use_ws
+
+
 func _on_select_class(cid: String) -> void:
 	_selected_class = cid
 	AudioBus.play_sfx("step")
@@ -258,7 +283,8 @@ func _on_host(load_saved: bool) -> void:
 	NetworkManager.local_class_id = _selected_class
 	NetworkManager.load_saved_character = load_saved
 	var port: int = int(_port_input.text) if _port_input.text.is_valid_int() else 7777
-	var err := NetworkManager.host_world(port, _ai_allies_chk.button_pressed)
+	var use_ws: bool = _transport_toggle != null and _transport_toggle.button_pressed
+	var err := NetworkManager.host_world(port, _ai_allies_chk.button_pressed, use_ws)
 	if err != OK:
 		_status_lbl.text = "Failed to host on port %d (code %d). Try another port or join." % [port, err]
 		return
@@ -271,11 +297,13 @@ func _on_join() -> void:
 	NetworkManager.local_class_id = _selected_class
 	NetworkManager.load_saved_character = false
 	var port: int = int(_port_input.text) if _port_input.text.is_valid_int() else 7777
-	var err := NetworkManager.join_world(_ip_input.text, port)
+	var use_ws: bool = NetworkManager.is_web_platform() or (_transport_toggle != null and _transport_toggle.button_pressed)
+	var target: String = _ws_url_input.text if use_ws else _ip_input.text
+	var err := NetworkManager.join_world(target, port, use_ws)
 	if err != OK:
 		_status_lbl.text = "Error creating client (code %d)." % err
 		return
-	_status_lbl.text = "Connecting to %s:%d..." % [_ip_input.text, port]
+	_status_lbl.text = "Connecting to %s..." % (target if use_ws else "%s:%d" % [target, port])
 
 
 func _on_client_connected() -> void:

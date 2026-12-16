@@ -25,7 +25,7 @@ func start_session(dedicated: bool) -> void:
 		else:
 			var saved: Dictionary = SaveService.load_mmo_character() if NetworkManager.load_saved_character else {}
 			server_world.register_player(1, NetworkManager.local_player_name, NetworkManager.local_class_id, saved)
-			rpc_reliable_snapshot(server_world.build_zone_snapshot("emberwatch_hub", 1))
+			rpc_reliable_snapshot(server_world.build_full_snapshot("emberwatch_hub", 1))
 			events_received.emit([{"type": "chat", "zone_id": "all", "sender": "SYSTEM", "text": "Hosting Emberwatch: Ashen Veil on port %d." % NetworkManager.host_port}])
 	else:
 		NetworkManager.server_disconnected.connect(func() -> void:
@@ -50,7 +50,7 @@ func step_server(delta: float, cached_me_data: Dictionary) -> void:
 			if str(ev.get("type", "")) == "zone_changed":
 				var z_pid: int = int(ev.get("peer_id", 1))
 				var z_id: String = str(ev.get("zone_id", "emberwatch_hub"))
-				_send_reliable_snap(z_pid, server_world.build_zone_snapshot(z_id, z_pid))
+				_send_reliable_snap(z_pid, server_world.build_full_snapshot(z_id, z_pid))
 		if multiplayer.multiplayer_peer != null and multiplayer.get_peers().size() > 0:
 			rpc_receive_events.rpc(evs)
 		elif not is_dedicated_server:
@@ -64,9 +64,12 @@ func step_server(delta: float, cached_me_data: Dictionary) -> void:
 			var pid: int = int(pid_v)
 			if is_dedicated_server and pid == 1:
 				continue
-			var ps: MMOPlayerState = server_world.players[pid]
-			var snap: Dictionary = server_world.build_zone_snapshot(ps.zone_id, pid)
-			if pid == 1:
+			var snap: Dictionary = server_world.build_delta_snapshot(pid)
+			if snap.is_empty():
+				continue
+			if int(snap.get("full", 0)) == 1:
+				_send_reliable_snap(pid, snap)
+			elif pid == 1:
 				rpc_zone_snapshot(snap)
 			else:
 				rpc_zone_snapshot.rpc_id(pid, snap)
@@ -79,11 +82,11 @@ func step_server(delta: float, cached_me_data: Dictionary) -> void:
 			SaveService.save_mmo_character(cached_me_data)
 
 
-func send_input(move_vec: Vector2, aim_pos: Vector2, cast_slot: int, dash: bool, interact: bool, potion: bool) -> void:
+func send_input(move_vec: Vector2, aim_pos: Vector2, cast_slot: int, dash: bool, interact: bool, potion: bool, seq: int = 0, ack_seq: int = 0) -> void:
 	if NetworkManager.is_authority():
-		rpc_submit_input(move_vec, aim_pos, cast_slot, dash, interact, potion)
+		rpc_submit_input(move_vec, aim_pos, cast_slot, dash, interact, potion, seq, ack_seq)
 	elif NetworkManager.is_connected_client:
-		rpc_submit_input.rpc_id(1, move_vec, aim_pos, cast_slot, dash, interact, potion)
+		rpc_submit_input.rpc_id(1, move_vec, aim_pos, cast_slot, dash, interact, potion, seq, ack_seq)
 
 
 func send_chat(text: String) -> void:
@@ -143,18 +146,18 @@ func rpc_client_hello(p_name: String, class_id: String) -> void:
 	if not server_world.handle_hello_rpc(sender_id, p_name, class_id):
 		_kick_if_abusive(sender_id)
 		return
-	var snap: Dictionary = server_world.build_zone_snapshot("emberwatch_hub", sender_id)
+	var snap: Dictionary = server_world.build_full_snapshot("emberwatch_hub", sender_id)
 	_send_reliable_snap(sender_id, snap)
 
 
 @rpc("any_peer", "call_local", "unreliable_ordered")
-func rpc_submit_input(move_vec: Vector2, aim_pos: Vector2, cast_slot: int, dash: bool, interact: bool, potion: bool) -> void:
+func rpc_submit_input(move_vec: Vector2, aim_pos: Vector2, cast_slot: int, dash: bool, interact: bool, potion: bool, input_seq: int = 0, ack_seq: int = 0) -> void:
 	if not NetworkManager.is_authority() or server_world == null:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
 	if sender_id == 0:
 		sender_id = 1
-	if not server_world.handle_input_rpc(sender_id, move_vec, aim_pos, cast_slot, dash, interact, potion):
+	if not server_world.handle_input_rpc(sender_id, move_vec, aim_pos, cast_slot, dash, interact, potion, input_seq, ack_seq):
 		_kick_if_abusive(sender_id)
 
 
@@ -191,7 +194,7 @@ func rpc_inventory_action(act: Dictionary) -> void:
 		return
 	var ps: MMOPlayerState = server_world.players.get(sender_id, null)
 	var zid: String = ps.zone_id if ps != null else "emberwatch_hub"
-	_send_reliable_snap(sender_id, server_world.build_zone_snapshot(zid, sender_id))
+	_send_reliable_snap(sender_id, server_world.build_full_snapshot(zid, sender_id))
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -206,7 +209,7 @@ func rpc_npc_action(act: Dictionary) -> void:
 		return
 	var ps: MMOPlayerState = server_world.players.get(sender_id, null)
 	var zid: String = ps.zone_id if ps != null else "emberwatch_hub"
-	_send_reliable_snap(sender_id, server_world.build_zone_snapshot(zid, sender_id))
+	_send_reliable_snap(sender_id, server_world.build_full_snapshot(zid, sender_id))
 
 
 @rpc("authority", "call_local", "reliable")

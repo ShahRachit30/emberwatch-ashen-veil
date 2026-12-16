@@ -71,5 +71,15 @@
     "boss_aoe_radius_px": 62.0,
     "caster_aoe_radius_px": 42.0,
     "loot_bag_ttl_sec": 90.0
+  },
+  "network": {
+    "interest_radius_px": 460.0,
+    "boss_interest_radius_px": 900.0,
+    "interpolation_delay_ms": 100.0,
+    "snapshot_buffer_size": 16,
+    "server_history_size": 16,
+    "reconcile_snap_threshold_px": 28.0,
+    "reconcile_hard_snap_px": 96.0,
+    "reconcile_blend_rate": 14.0
   }
 }
