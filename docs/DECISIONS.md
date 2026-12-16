@@ -12,3 +12,13 @@
 
 3. **Tunables in `data/balance/mmo_balance.json`**:
    - Rate-limit token buckets, name/chat length caps, NPC/portal/loot interaction ranges, and combat/monster scaling constants are stored in `data/balance/mmo_balance.json` and loaded via `GameData`.
+
+## Phase 2: Structure & Static Typing
+
+1. **System Decomposition & Typed Models**:
+   - Split `MMOServerWorld` into `StatusSystem`, `QuestSystem`, `CombatSystem`, `MonsterAISystem`, `AllyAISystem`, `LootSystem`, and `NpcSystem` under `core/mmo/systems/`, operating on typed `RefCounted` models in `core/mmo/models/` (`MMOPlayerState`, `MMOMonsterState`, `MMOAllyState`, `MMOProjectileState`, `MMOTelegraphState`, `MMOLootBagState`).
+   - Kept compact wire keys (`i`, `n`, `p`, `f`, `h`, `mh`, etc.) in `to_snapshot()` while keeping `from_snapshot()` backwards-compatible with long keys.
+
+2. **Client Scene Split (`NetSession` + `MMOModals`)**:
+   - Split `MMOWorldScene` into `NetSession`, `WorldRenderer`, `InputController`, `MMOHud`, and `MMOModals` so every script in `core/mmo/` and `scenes/mmo/` stays well under 500 lines.
+   - All `@rpc` endpoints live on the `NetSession` child node (`/root/Main/MMOWorldScene/NetSession`) instantiated identically on dedicated servers, hosts, and clients.

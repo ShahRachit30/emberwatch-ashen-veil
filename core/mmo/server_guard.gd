@@ -242,14 +242,14 @@ static func validate_inventory_action(act: Variant, core: Player) -> Dictionary:
 
 static func validate_npc_action(
 	act: Variant,
-	ps: Dictionary,
+	ps: MMOPlayerState,
 	zones: Dictionary,
 	data: GameData,
 	npc_range_px: float
 ) -> Dictionary:
 	if not (act is Dictionary):
 		return {"ok": false, "reason": "not_a_dict"}
-	if not bool(ps.get("alive", false)):
+	if ps == null or not ps.alive:
 		return {"ok": false, "reason": "player_dead"}
 	var d: Dictionary = act
 	var kind_v: Variant = d.get("kind", null)
@@ -272,11 +272,11 @@ static func validate_npc_action(
 			return {"ok": false, "reason": "invalid_class_id"}
 
 	# Verify zone has matching NPC within interaction range
-	var zid := str(ps.get("zone_id", ""))
+	var zid: String = ps.zone_id
 	if not zones.has(zid):
 		return {"ok": false, "reason": "invalid_zone"}
 	var zdef: Dictionary = zones[zid].get("def", {})
-	var ppos: Vector2 = ps.get("pos", Vector2.ZERO)
+	var ppos: Vector2 = ps.pos
 	var found_near := false
 	for npc in zdef.get("npcs", []):
 		if str(npc.get("role", "")) != required_role:

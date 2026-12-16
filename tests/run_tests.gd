@@ -20,6 +20,7 @@ func _init() -> void:
 	_test_end_to_end_gameplay_loop(data)
 	_test_mmo_server_world(data)
 	_test_mmo_security_and_hardening(data)
+	_test_mmo_models_and_determinism(data)
 	_test_generator_fuzz_and_perf(data)
 
 	print("\n=== TEST SUMMARY: %d assertions, %d failures ===" % [_assertions, _failures])
@@ -169,25 +170,25 @@ func _test_mmo_server_world(data: GameData) -> void:
 	_assert(mmo.zones.size() == 4, "MMO world builds 4 zones")
 	_assert(mmo.ai_allies.size() == 3, "MMO world spawns 3 roaming AI adventurers")
 
-	var ps := mmo.register_player(1, "Tester", "warden")
-	_assert(str(ps["zone_id"]) == "emberwatch_hub", "Player spawns in Emberwatch Citadel")
+	var ps: MMOPlayerState = mmo.register_player(1, "Tester", "warden")
+	_assert(ps.zone_id == "emberwatch_hub", "Player spawns in Emberwatch Citadel")
 
 	# Accept quest from Marshal Vance (stand next to Marshal Vance at [13, 12])
-	ps["pos"] = Vector2(13.5 * MMOZoneBuilder.TILE_PX, 12.5 * MMOZoneBuilder.TILE_PX)
+	ps.pos = Vector2(13.5 * MMOZoneBuilder.TILE_PX, 12.5 * MMOZoneBuilder.TILE_PX)
 	_assert(mmo.handle_npc_action(1, {"kind": "accept_quest", "quest_id": "q_rats"}), "Quest q_rats accepted near Marshal Vance")
-	_assert(str(ps["quests"]["q_rats"]["status"]) == "active", "Quest q_rats activated")
+	_assert(str(ps.quests["q_rats"]["status"]) == "active", "Quest q_rats activated")
 
 	# Move player to Ashen Outskirts portal & interact
-	ps["pos"] = Vector2(18.5 * MMOZoneBuilder.TILE_PX, 4.5 * MMOZoneBuilder.TILE_PX)
-	mmo.apply_player_input(1, Vector2.ZERO, ps["pos"], -1, false, true, false)
-	_assert(str(ps["zone_id"]) == "ashen_outskirts", "Portal transitions player to Ashen Outskirts")
+	ps.pos = Vector2(18.5 * MMOZoneBuilder.TILE_PX, 4.5 * MMOZoneBuilder.TILE_PX)
+	mmo.apply_player_input(1, Vector2.ZERO, ps.pos, -1, false, true, false)
+	_assert(ps.zone_id == "ashen_outskirts", "Portal transitions player to Ashen Outskirts")
 
 	# Attack a monster in Ashen Outskirts
 	var mobs: Array = mmo.monsters["ashen_outskirts"]
 	_assert(mobs.size() > 0, "Ashen Outskirts has monster camps")
-	var mob: Dictionary = mobs[0]
-	ps["pos"] = mob["pos"] + Vector2(-24, 0)
-	mmo.apply_player_input(1, Vector2.ZERO, mob["pos"], 0, false, false, false)
+	var mob: MMOMonsterState = mobs[0]
+	ps.pos = mob.pos + Vector2(-24, 0)
+	mmo.apply_player_input(1, Vector2.ZERO, mob.pos, 0, false, false, false)
 	var evs := mmo.step(0.1)
 	_assert(evs.size() >= 0, "Server step runs cleanly")
 	var snap := mmo.build_zone_snapshot("ashen_outskirts", 1)
@@ -203,16 +204,16 @@ func _test_mmo_security_and_hardening(data: GameData) -> void:
 	_assert(not mmo.handle_hello_rpc(2, "BadClass", "not_a_class"), "Invalid class_id must be rejected")
 	_assert(mmo.handle_hello_rpc(2, "  Al<script>!@#_99_longname  ", "rogue"), "Valid hello registers peer 2")
 	_assert(not mmo.handle_hello_rpc(2, "Duplicate", "warden"), "Duplicate peer registration must be rejected")
-	var p2: Dictionary = mmo.players[2]
-	var pname: String = str(p2["name"])
+	var p2: MMOPlayerState = mmo.players[2]
+	var pname: String = p2.player_name
 	_assert(pname.length() <= 16 and not pname.contains("<") and not pname.contains("!"), "Sanitized name stripped invalid chars and capped length: %s" % pname)
 	_assert(mmo.handle_hello_rpc(3, "!!!@@@", "warden"), "Empty-after-sanitize name gets fallback")
-	_assert(str(mmo.players[3]["name"]) == "Hero_3", "Fallback name should be Hero_3")
+	_assert((mmo.players[3] as MMOPlayerState).player_name == "Hero_3", "Fallback name should be Hero_3")
 
 	# 2. Inventory equip/use validation before mutation (no item destruction!)
-	var core2: Player = p2["core"]
-	var extra_sword := LootGenerator.create_item_by_id(mmo._alloc_id(), "iron_shortsword", data, "common", true)
-	var extra_vial := LootGenerator.create_item_by_id(mmo._alloc_id(), "small_healing_vial", data, "common", true)
+	var core2: Player = p2.core
+	var extra_sword := LootGenerator.create_item_by_id(mmo.alloc_id(), "iron_shortsword", data, "common", true)
+	var extra_vial := LootGenerator.create_item_by_id(mmo.alloc_id(), "small_healing_vial", data, "common", true)
 	core2.inventory.add_auto(extra_sword)
 	core2.inventory.add_auto(extra_vial)
 	var inv_count_before: int = core2.inventory.items_by_uid.size()
@@ -226,25 +227,25 @@ func _test_mmo_security_and_hardening(data: GameData) -> void:
 	# 3. Input validation (NaN, Inf, aim cap, move clamp)
 	var nan_v := Vector2(NAN, 0.0)
 	var inf_v := Vector2(INF, 1.0)
-	_assert(not mmo.handle_input_rpc(2, nan_v, p2["pos"], -1, false, false, false), "NaN move_vec rejected")
+	_assert(not mmo.handle_input_rpc(2, nan_v, p2.pos, -1, false, false, false), "NaN move_vec rejected")
 	_assert(not mmo.handle_input_rpc(2, Vector2.ZERO, inf_v, -1, false, false, false), "INF aim_pos rejected")
-	_assert(not mmo.handle_input_rpc(2, Vector2.ZERO, p2["pos"], 99, false, false, false), "Out-of-range cast_slot rejected")
-	_assert(mmo.handle_input_rpc(2, Vector2(10.0, 10.0), p2["pos"] + Vector2(9999.0, 0.0), -1, false, false, false), "Valid input accepted and clamped")
-	_assert((p2["move_vec"] as Vector2).length() <= 1.001, "move_vec clamped to <= 1")
-	_assert((p2["aim_pos"] - p2["pos"]).length() <= 421.0, "aim_pos capped to max_aim_distance_px")
+	_assert(not mmo.handle_input_rpc(2, Vector2.ZERO, p2.pos, 99, false, false, false), "Out-of-range cast_slot rejected")
+	_assert(mmo.handle_input_rpc(2, Vector2(10.0, 10.0), p2.pos + Vector2(9999.0, 0.0), -1, false, false, false), "Valid input accepted and clamped")
+	_assert(p2.move_vec.length() <= 1.001, "move_vec clamped to <= 1")
+	_assert((p2.aim_pos - p2.pos).length() <= 421.0, "aim_pos capped to max_aim_distance_px")
 
 	# 4. NPC proximity & zone validation
-	var gold_before: int = int(p2["gold"])
+	var gold_before: int = p2.gold
 	_assert(not mmo.handle_npc_action(2, {"kind": "buy_potion"}, true, true), "Vendor action rejected when too far from Mara")
-	_assert(int(p2["gold"]) == gold_before, "Gold unchanged when NPC action rejected")
-	p2["pos"] = Vector2(23.5 * MMOZoneBuilder.TILE_PX, 12.5 * MMOZoneBuilder.TILE_PX)
+	_assert(p2.gold == gold_before, "Gold unchanged when NPC action rejected")
+	p2.pos = Vector2(23.5 * MMOZoneBuilder.TILE_PX, 12.5 * MMOZoneBuilder.TILE_PX)
 	_assert(mmo.handle_npc_action(2, {"kind": "buy_potion"}, true, true), "Vendor action succeeds next to Forge-Wife Mara")
-	_assert(int(p2["gold"]) == gold_before - 25, "Gold deducted after valid purchase")
+	_assert(p2.gold == gold_before - 25, "Gold deducted after valid purchase")
 
 	# 5. Malicious-input dictionary fuzzing (must not crash or mutate state)
-	var p3: Dictionary = mmo.players[3]
-	var core3: Player = p3["core"]
-	var p3_gold_before: int = int(p3["gold"])
+	var p3: MMOPlayerState = mmo.players[3]
+	var core3: Player = p3.core
+	var p3_gold_before: int = p3.gold
 	var p3_bag_before: int = core3.inventory.items_by_uid.size()
 	var garbage_dicts: Array = [
 		{},
@@ -261,7 +262,7 @@ func _test_mmo_security_and_hardening(data: GameData) -> void:
 	for g in garbage_dicts:
 		_assert(not mmo.handle_inventory_action(3, g, false), "Garbage inventory dict rejected cleanly")
 		_assert(not mmo.handle_npc_action(3, g, true, false), "Garbage NPC dict rejected cleanly")
-	_assert(int(p3["gold"]) == p3_gold_before and core3.inventory.items_by_uid.size() == p3_bag_before, "Malicious payloads left peer 3 state untouched")
+	_assert(p3.gold == p3_gold_before and core3.inventory.items_by_uid.size() == p3_bag_before, "Malicious payloads left peer 3 state untouched")
 
 	# 6. Rate limiter & violation kick threshold
 	var rate_hits: int = 0
@@ -272,6 +273,76 @@ func _test_mmo_security_and_hardening(data: GameData) -> void:
 	for _k in range(30):
 		mmo.guard.record_violation(3)
 	_assert(mmo.guard.should_kick(3), "Abusive peer exceeding violation cap must be flagged for kick")
+
+
+func _test_mmo_models_and_determinism(data: GameData) -> void:
+	print("[6e/7] Testing Typed MMO Model Snapshots & Simulation Determinism...")
+	# 1. Typed model snapshot roundtrips
+	var ps := MMOPlayerState.new()
+	ps.peer_id = 7
+	ps.player_name = "Vael"
+	ps.class_id = "arcanist"
+	ps.pos = Vector2(123.4, 234.6)
+	ps.hp = 88
+	ps.max_hp = 120
+	ps.statuses["burn"] = {"dur": 2.0, "pot": 3, "tick": 0.5}
+	var ps2 := MMOPlayerState.from_snapshot(ps.to_snapshot())
+	_assert(ps2.peer_id == 7 and ps2.player_name == "Vael" and ps2.hp == 88 and ps2.status_list.has("burn"), "MMOPlayerState snapshot roundtrip matches")
+
+	var ms := MMOMonsterState.new()
+	ms.id = 55
+	ms.def_id = "crypt_rat"
+	ms.monster_name = "Elite Crypt Rat"
+	ms.pos = Vector2(300, 400)
+	ms.is_elite = true
+	var ms2 := MMOMonsterState.from_snapshot(ms.to_snapshot())
+	_assert(ms2.id == 55 and ms2.is_elite and ms2.monster_name == "Elite Crypt Rat", "MMOMonsterState snapshot roundtrip matches")
+
+	var al := MMOAllyState.new()
+	al.id = 88
+	al.ally_name = "Garrick"
+	al.pos = Vector2(50, 60)
+	var al2 := MMOAllyState.from_snapshot(al.to_snapshot())
+	_assert(al2.id == 88 and al2.ally_name.begins_with("Garrick"), "MMOAllyState snapshot roundtrip matches")
+
+	var pr := MMOProjectileState.new()
+	pr.id = 91
+	pr.pos = Vector2(75, 85)
+	pr.color = "#44ff88"
+	var pr2 := MMOProjectileState.from_snapshot(pr.to_snapshot())
+	_assert(pr2.id == 91 and pr2.color == "#44ff88", "MMOProjectileState snapshot roundtrip matches")
+
+	var tg := MMOTelegraphState.new()
+	tg.id = 92
+	tg.pos = Vector2(150, 160)
+	tg.radius = 64.0
+	tg.timer = 0.25
+	tg.max_timer = 0.50
+	var tg2 := MMOTelegraphState.from_snapshot(tg.to_snapshot())
+	_assert(tg2.id == 92 and int(tg2.radius) == 64 and absf(tg2.pct - 0.5) < 0.05, "MMOTelegraphState snapshot roundtrip matches")
+
+	var bag := MMOLootBagState.new()
+	bag.id = 93
+	bag.pos = Vector2(210, 220)
+	bag.item_dict = {"uid": 1}
+	var bag2 := MMOLootBagState.from_snapshot(bag.to_snapshot())
+	_assert(bag2.id == 93 and bag2.has_item, "MMOLootBagState snapshot roundtrip matches")
+
+	# 2. Fixed-seed MMO simulation determinism across two runs
+	var snaps: Array[String] = []
+	for run_idx in range(2):
+		var w := MMOServerWorld.new()
+		w.initialize(data, 7777, true)
+		var p: MMOPlayerState = w.register_player(1, "Runner", "arcanist")
+		p.pos = Vector2(18.5 * MMOZoneBuilder.TILE_PX, 4.5 * MMOZoneBuilder.TILE_PX)
+		w.apply_player_input(1, Vector2.ZERO, p.pos, -1, false, true, false)
+		for step_i in range(20):
+			var mv := Vector2(1.0, 0.2).normalized() if step_i < 10 else Vector2.ZERO
+			var cast_slot := 0 if (step_i % 5 == 0) else (2 if step_i == 8 else -1)
+			w.apply_player_input(1, mv, p.pos + Vector2(90, 0), cast_slot, step_i == 4, false, false)
+			w.step(0.05)
+		snaps.append(JSON.stringify(w.build_zone_snapshot("ashen_outskirts", 1), "", false))
+	_assert(snaps[0] == snaps[1], "Fixed-seed MMOServerWorld simulation must produce identical snapshots")
 
 
 func _test_generator_fuzz_and_perf(data: GameData) -> void:
