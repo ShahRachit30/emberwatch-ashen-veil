@@ -4,6 +4,7 @@ extends RefCounted
 ## Typed state for an active MMORPG player (or synced remote/AI avatar).
 
 var peer_id: int = 0
+var player_id: String = "" # server-only authenticated identity (not broadcast publicly)
 var player_name: String = "Hero"
 var class_id: String = "warden"
 var core: Player = Player.new()

@@ -14,6 +14,7 @@ const ALLOWED_NPC_KINDS := [
 
 var _rate_cfg: Dictionary = {}
 var _buckets: Dictionary = {} # peer_id -> {channel -> {"tokens": float, "last": float}}
+var _ip_hello_buckets: Dictionary = {} # ip -> {"tokens": float, "last": float}
 var _violations: Dictionary = {} # peer_id -> int
 var _max_violations: int = 25
 
@@ -43,6 +44,29 @@ func consume_rate(peer_id: int, channel: String, now_sec: float) -> bool:
 		peer_buckets[channel] = {"tokens": cap, "last": now_sec}
 
 	var b: Dictionary = peer_buckets[channel]
+	var dt: float = maxf(0.0, now_sec - float(b["last"]))
+	var tokens: float = minf(cap, float(b["tokens"]) + dt * refill)
+	b["last"] = now_sec
+	if tokens < cost:
+		b["tokens"] = tokens
+		_violations[peer_id] = int(_violations.get(peer_id, 0)) + 1
+		return false
+	b["tokens"] = tokens - cost
+	return true
+
+
+func consume_hello_rate(peer_id: int, peer_ip: String, now_sec: float) -> bool:
+	if not consume_rate(peer_id, "hello", now_sec):
+		return false
+	if peer_ip.is_empty():
+		return true
+	var cfg: Dictionary = _rate_cfg.get("hello_ip", {"capacity": 8.0, "refill_per_sec": 0.5, "cost": 1.0})
+	var cap: float = maxf(1.0, float(cfg.get("capacity", 8.0)))
+	var refill: float = maxf(0.05, float(cfg.get("refill_per_sec", 0.5)))
+	var cost: float = maxf(0.1, float(cfg.get("cost", 1.0)))
+	if not _ip_hello_buckets.has(peer_ip):
+		_ip_hello_buckets[peer_ip] = {"tokens": cap, "last": now_sec}
+	var b: Dictionary = _ip_hello_buckets[peer_ip]
 	var dt: float = maxf(0.0, now_sec - float(b["last"]))
 	var tokens: float = minf(cap, float(b["tokens"]) + dt * refill)
 	b["last"] = now_sec
@@ -93,20 +117,56 @@ static func sanitize_player_name(raw_name: Variant, peer_id: int, max_len: int =
 	return out
 
 
+static func _is_safe_token_chars(s: String) -> bool:
+	for i in range(s.length()):
+		var c: int = s.unicode_at(i)
+		var is_upper: bool = c >= 65 and c <= 90
+		var is_lower: bool = c >= 97 and c <= 122
+		var is_digit: bool = c >= 48 and c <= 57
+		var is_sep: bool = c == 45 or c == 95
+		if not (is_upper or is_lower or is_digit or is_sep):
+			return false
+	return true
+
+
+static func validate_identity(player_id: Variant, token: Variant) -> Dictionary:
+	if not (player_id is String) or not (token is String):
+		return {"ok": false, "reason": "invalid_identity_type"}
+	var pid: String = str(player_id)
+	var tok: String = str(token)
+	if pid.length() < 8 or pid.length() > 64 or not _is_safe_token_chars(pid):
+		return {"ok": false, "reason": "invalid_player_id_format"}
+	if tok.length() < 16 or tok.length() > 128 or not _is_safe_token_chars(tok):
+		return {"ok": false, "reason": "invalid_token_format"}
+	return {"ok": true, "player_id": pid, "token": tok}
+
+
 static func validate_hello(
 	players: Dictionary,
 	peer_id: int,
 	raw_name: Variant,
 	class_id: Variant,
 	data: GameData,
-	max_len: int = 16
+	max_len: int = 16,
+	raw_player_id: Variant = "",
+	raw_token: Variant = "",
+	require_identity: bool = false
 ) -> Dictionary:
 	if players.has(peer_id):
 		return {"ok": false, "reason": "duplicate_registration"}
 	if not (class_id is String) or not data.classes.has(str(class_id)):
 		return {"ok": false, "reason": "invalid_class_id"}
+	var has_ident_input: bool = not (raw_player_id is String and str(raw_player_id).is_empty() and raw_token is String and str(raw_token).is_empty())
+	var clean_pid: String = ""
+	var clean_tok: String = ""
+	if require_identity or has_ident_input:
+		var id_res: Dictionary = validate_identity(raw_player_id, raw_token)
+		if not bool(id_res.get("ok", false)):
+			return id_res
+		clean_pid = str(id_res["player_id"])
+		clean_tok = str(id_res["token"])
 	var clean_name: String = sanitize_player_name(raw_name, peer_id, max_len)
-	return {"ok": true, "name": clean_name, "class_id": str(class_id)}
+	return {"ok": true, "name": clean_name, "class_id": str(class_id), "player_id": clean_pid, "token": clean_tok}
 
 
 static func is_finite_vec2(v: Variant) -> bool:

@@ -11,27 +11,64 @@ var is_dedicated_server: bool = false
 var server_world: MMOServerWorld = null
 var _net_sync_accum: float = 0.0
 var _autosave_accum: float = 0.0
+var _shutdown_flushed: bool = false
 
 
 func start_session(dedicated: bool) -> void:
 	is_dedicated_server = dedicated
+	_shutdown_flushed = false
 	if NetworkManager.is_authority():
+		if get_tree() != null:
+			get_tree().set_auto_accept_quit(false)
 		server_world = MMOServerWorld.new()
 		server_world.initialize(GameSession.data, 4242, NetworkManager.spawn_ai_allies)
+		server_world.enable_character_store()
 		NetworkManager.peer_connected_id.connect(_on_server_peer_joined)
 		NetworkManager.peer_disconnected_id.connect(_on_server_peer_left)
 		if is_dedicated_server:
-			print("[DEDICATED SERVER] Hosting Emberwatch: Ashen Veil on port %d" % NetworkManager.host_port)
+			print("[DEDICATED SERVER] Hosting Emberwatch: Ashen Veil on port %d (store: %s)" % [NetworkManager.host_port, server_world.character_store.store_dir])
 		else:
-			var saved: Dictionary = SaveService.load_mmo_character() if NetworkManager.load_saved_character else {}
-			server_world.register_player(1, NetworkManager.local_player_name, NetworkManager.local_class_id, saved)
+			var ident: Dictionary = CharacterStore.load_or_create_client_identity()
+			var saved: Dictionary = {}
+			if NetworkManager.load_saved_character:
+				var auth_res: Dictionary = server_world.character_store.authenticate_or_create(str(ident["player_id"]), str(ident["token"]))
+				if bool(auth_res.get("ok", false)) and not bool(auth_res.get("is_new", true)):
+					saved = (auth_res.get("character", {}) as Dictionary).duplicate(true)
+				else:
+					saved = SaveService.load_mmo_character()
+			else:
+				server_world.character_store.authenticate_or_create(str(ident["player_id"]), str(ident["token"]))
+			var ps: MMOPlayerState = server_world.register_player(1, NetworkManager.local_player_name, NetworkManager.local_class_id, saved)
+			ps.player_id = str(ident["player_id"])
+			server_world.save_player_by_peer(1)
 			rpc_reliable_snapshot(server_world.build_full_snapshot("emberwatch_hub", 1))
 			events_received.emit([{"type": "chat", "zone_id": "all", "sender": "SYSTEM", "text": "Hosting Emberwatch: Ashen Veil on port %d." % NetworkManager.host_port}])
 	else:
 		NetworkManager.server_disconnected.connect(func() -> void:
 			disconnected_from_server.emit()
 		)
-		rpc_client_hello.rpc_id(1, NetworkManager.local_player_name, NetworkManager.local_class_id)
+		var ident: Dictionary = CharacterStore.load_or_create_client_identity()
+		rpc_client_hello.rpc_id(1, NetworkManager.local_player_name, NetworkManager.local_class_id, str(ident["player_id"]), str(ident["token"]))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		flush_server_saves()
+		if get_tree() != null:
+			get_tree().quit(0)
+
+
+func _exit_tree() -> void:
+	flush_server_saves()
+
+
+func flush_server_saves() -> void:
+	if _shutdown_flushed or server_world == null or not NetworkManager.is_authority():
+		return
+	_shutdown_flushed = true
+	var saved_cnt: int = server_world.save_all_players()
+	if is_dedicated_server:
+		print("[DEDICATED SERVER] Flushed %d character save(s) on shutdown." % saved_cnt)
 
 
 func local_peer_id() -> int:
@@ -74,11 +111,12 @@ func step_server(delta: float, cached_me_data: Dictionary) -> void:
 			else:
 				rpc_zone_snapshot.rpc_id(pid, snap)
 
-	if not is_dedicated_server:
-		_autosave_accum += delta
-		var autosave_dt: float = float(GameSession.data.mmo_balance.get("server", {}).get("autosave_interval_sec", 12.0))
-		if _autosave_accum >= autosave_dt and not cached_me_data.is_empty():
-			_autosave_accum = 0.0
+	_autosave_accum += delta
+	var autosave_dt: float = maxf(2.0, float(GameSession.data.mmo_balance.get("server", {}).get("autosave_interval_sec", 12.0)))
+	if _autosave_accum >= autosave_dt:
+		_autosave_accum = 0.0
+		server_world.save_all_players()
+		if not is_dedicated_server and not cached_me_data.is_empty():
 			SaveService.save_mmo_character(cached_me_data)
 
 
@@ -136,15 +174,34 @@ func _send_reliable_snap(peer_id: int, snap: Dictionary) -> void:
 		rpc_reliable_snapshot.rpc_id(peer_id, snap)
 
 
+func _get_peer_ip(peer_id: int) -> String:
+	if peer_id <= 1 or multiplayer.multiplayer_peer == null:
+		return ""
+	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		var ep := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(peer_id)
+		if ep != null:
+			return str(ep.get_remote_address())
+	elif multiplayer.multiplayer_peer is WebSocketMultiplayerPeer:
+		var wp := (multiplayer.multiplayer_peer as WebSocketMultiplayerPeer).get_peer(peer_id)
+		if wp != null:
+			return str(wp.get_connected_host())
+	return ""
+
+
 @rpc("any_peer", "call_local", "reliable")
-func rpc_client_hello(p_name: String, class_id: String) -> void:
+func rpc_client_hello(p_name: String, class_id: String, player_id: String = "", auth_token: String = "") -> void:
 	if not NetworkManager.is_authority() or server_world == null:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
 	if sender_id == 0:
 		sender_id = 1
-	if not server_world.handle_hello_rpc(sender_id, p_name, class_id):
-		_kick_if_abusive(sender_id)
+	var peer_ip: String = _get_peer_ip(sender_id)
+	if not server_world.handle_hello_rpc(sender_id, p_name, class_id, player_id, auth_token, peer_ip):
+		if server_world.last_hello_error == "invalid_token" and sender_id > 1 and multiplayer.multiplayer_peer != null:
+			if multiplayer.get_peers().has(sender_id):
+				multiplayer.multiplayer_peer.disconnect_peer(sender_id, true)
+		else:
+			_kick_if_abusive(sender_id)
 		return
 	var snap: Dictionary = server_world.build_full_snapshot("emberwatch_hub", sender_id)
 	_send_reliable_snap(sender_id, snap)

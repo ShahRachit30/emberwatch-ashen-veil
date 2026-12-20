@@ -71,3 +71,8 @@
 3. **Lint Configuration (`.gdlintrc`) & Scoped `gdformat --check`**:
    - Intentionally disabled `max-line-length`, `class-definitions-order`, `max-returns`, and `function-arguments-number` in `.gdlintrc` to avoid mass-reformatting existing files while catching real bugs (`unused-argument`, `duplicated-load`, `unnecessary-pass`, `comparison-with-itself`, etc.).
    - Ran `gdlint` across all directories and `gdformat --line-length 140 --check` on the modular test files and new fix-round scripts.
+
+4. **Authoritative Server Character Persistence (`Fix 3`)**:
+   - Stored per-player saves under `user://server_characters/<player_id>.json` via `CharacterStore` (atomic temp+flush+rename, 3 rotating `.bak1`–`.bak3` backups, `SCHEMA_VERSION = 2` with schema `1 -> 2` migration) authenticated by client `user://identity.json` (`player_id` + salted SHA-256 verified `token`).
+   - Kept `character_store` opt-in on raw unit-test `MMOServerWorld` instances so existing 3-arg unit tests remain intact, while `NetSession` always initializes `enable_character_store()` for dedicated and listen servers.
+   - Mid-rift disconnects persist all loot/gold/quests and normalize spawn `zone_id` to `emberwatch_hub` upon reconnect.

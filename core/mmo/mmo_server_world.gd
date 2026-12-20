@@ -19,6 +19,8 @@ var next_entity_id: int = 1000
 var spawn_ai_allies: bool = true
 var world_time: float = 0.0
 var guard: ServerGuard = ServerGuard.new()
+var character_store: CharacterStore = null
+var last_hello_error: String = ""
 
 var _peer_snap_history: Dictionary = {} # peer_id -> Array[Dictionary]
 var _peer_snap_seq: Dictionary = {} # peer_id -> int
@@ -70,8 +72,39 @@ func alloc_id() -> int:
 	return next_entity_id
 
 
+func enable_character_store(store_dir: String = "") -> void:
+	var dir_path: String = store_dir.strip_edges()
+	if dir_path.is_empty():
+		dir_path = str(data.mmo_balance.get("server", {}).get("character_store_dir", "user://server_characters"))
+	character_store = CharacterStore.new()
+	character_store.configure(dir_path)
+
+
+func save_player_by_peer(peer_id: int) -> bool:
+	if character_store == null or not players.has(peer_id):
+		return false
+	var ps: MMOPlayerState = players[peer_id]
+	if ps.player_id.is_empty():
+		return false
+	return character_store.save_player_state(ps)
+
+
+func save_all_players() -> int:
+	if character_store == null:
+		return 0
+	var count: int = 0
+	for pid_v in players.keys():
+		if save_player_by_peer(int(pid_v)):
+			count += 1
+	return count
+
+
 func emit_event(ev: Dictionary) -> void:
 	pending_events.append(ev)
+	if character_store != null:
+		var etype: String = str(ev.get("type", ""))
+		if (etype == "zone_changed" or etype == "rift_ended") and ev.has("peer_id"):
+			save_player_by_peer(int(ev["peer_id"]))
 
 
 func register_player(peer_id: int, p_name: String, class_id: String, saved_dict: Dictionary = {}) -> MMOPlayerState:
@@ -92,6 +125,8 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 	var gold: int = 50
 	var weapon_upg: int = 0
 	var armour_upg: int = 0
+	var talents_state: Dictionary = {}
+	var unspent_talents_val: int = 0
 	var quests_state: Dictionary = {
 		"q_rats": {"status": "available", "count": 0},
 		"q_chain_ember_1": {"status": "available", "count": 0},
@@ -106,7 +141,11 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 		gold = int(saved_dict.get("gold", 50))
 		weapon_upg = int(saved_dict.get("weapon_upgrade", 0))
 		armour_upg = int(saved_dict.get("armour_upgrade", 0))
-		quests_state = (saved_dict.get("quests", quests_state) as Dictionary).duplicate(true)
+		if saved_dict.get("quests", null) is Dictionary:
+			quests_state = (saved_dict["quests"] as Dictionary).duplicate(true)
+		if saved_dict.get("talents", null) is Dictionary:
+			talents_state = (saved_dict["talents"] as Dictionary).duplicate(true)
+		unspent_talents_val = int(saved_dict.get("unspent_talents", 0))
 	else:
 		for item_id_v in cls.get("starting_items", []):
 			var it := LootGenerator.create_item_by_id(alloc_id(), str(item_id_v), data, "common", true)
@@ -147,6 +186,8 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 	ps.weapon_upgrade = weapon_upg
 	ps.armour_upgrade = armour_upg
 	ps.quests = quests_state
+	ps.talents = talents_state
+	ps.unspent_talents = unspent_talents_val
 
 	StatusSystem.recompute_player_derived(ps)
 	ps.hp = ps.max_hp
@@ -156,6 +197,7 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 
 
 func unregister_player(peer_id: int) -> void:
+	save_player_by_peer(peer_id)
 	guard.clear_peer(peer_id)
 	_peer_snap_history.erase(peer_id)
 	_peer_snap_seq.erase(peer_id)
@@ -168,13 +210,40 @@ func unregister_player(peer_id: int) -> void:
 		emit_event({"type": "chat", "zone_id": "all", "sender": "SYSTEM", "text": "%s left the realm." % nm})
 
 
-func handle_hello_rpc(peer_id: int, raw_name: Variant, raw_class_id: Variant) -> bool:
+func handle_hello_rpc(
+	peer_id: int,
+	raw_name: Variant,
+	raw_class_id: Variant,
+	raw_player_id: Variant = "",
+	raw_token: Variant = "",
+	peer_ip: String = ""
+) -> bool:
+	last_hello_error = ""
+	if not guard.consume_hello_rate(peer_id, peer_ip, world_time):
+		last_hello_error = "hello_rate_limited"
+		return false
 	var max_len: int = int(data.mmo_balance.get("server", {}).get("max_name_length", 16))
-	var res: Dictionary = ServerGuard.validate_hello(players, peer_id, raw_name, raw_class_id, data, max_len)
+	var require_id: bool = character_store != null
+	var res: Dictionary = ServerGuard.validate_hello(players, peer_id, raw_name, raw_class_id, data, max_len, raw_player_id, raw_token, require_id)
 	if not bool(res.get("ok", false)):
+		last_hello_error = str(res.get("reason", "invalid_hello"))
 		guard.record_violation(peer_id)
 		return false
-	register_player(peer_id, str(res["name"]), str(res["class_id"]), {})
+
+	var saved_dict: Dictionary = {}
+	var clean_pid: String = str(res.get("player_id", ""))
+	if character_store != null:
+		var auth_res: Dictionary = character_store.authenticate_or_create(clean_pid, str(res.get("token", "")))
+		if not bool(auth_res.get("ok", false)):
+			last_hello_error = str(auth_res.get("reason", "auth_failed"))
+			guard.record_violation(peer_id)
+			return false
+		saved_dict = (auth_res.get("character", {}) as Dictionary).duplicate(true)
+
+	var ps: MMOPlayerState = register_player(peer_id, str(res["name"]), str(res["class_id"]), saved_dict)
+	ps.player_id = clean_pid
+	if character_store != null and not clean_pid.is_empty():
+		character_store.save_player_state(ps)
 	return true
 
 
