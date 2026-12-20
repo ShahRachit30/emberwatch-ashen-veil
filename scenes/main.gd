@@ -1,7 +1,9 @@
 extends Control
 
 ## Root scene controller switching between Welcome, Lobby, 2D MMORPG World,
-## Settings, and Headless Dedicated Server (--server).
+## Settings, Classic Roguelike, and Headless Dedicated Server (--server).
+
+const MMO_WORLD_SCENE: PackedScene = preload("res://scenes/mmo/mmo_world_scene.tscn")
 
 var _current_screen: Node = null
 
@@ -10,6 +12,9 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var all_args: PackedStringArray = OS.get_cmdline_args()
+	if args.has("--smoke-ws-client") or all_args.has("--smoke-ws-client"):
+		_start_ws_smoke_client(args, all_args)
+		return
 	var is_server := args.has("--server") or all_args.has("--server")
 	if is_server:
 		_start_dedicated_server(args, all_args)
@@ -23,10 +28,8 @@ func _ready() -> void:
 		add_child(cap)
 
 
-func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStringArray) -> void:
-	var port: int = int(GameSession.data.mmo_balance.get("server", {}).get("default_port", NetworkManager.DEFAULT_PORT))
-	var ai_allies: bool = true
-	var use_ws: bool = false
+func _parse_port(user_args: PackedStringArray, all_args: PackedStringArray, fallback: int) -> int:
+	var port: int = fallback
 	for list_raw in [user_args, all_args]:
 		var list: PackedStringArray = list_raw
 		for a_idx in range(list.size()):
@@ -35,10 +38,20 @@ func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStrin
 				var p_str: String = a.substr(7)
 				if p_str.is_valid_int():
 					port = clampi(int(p_str), 1024, 65535)
-			elif a == "--no-ai-allies":
-				ai_allies = false
-			elif a == "--ws" or a == "--websocket":
-				use_ws = true
+	return port
+
+
+func _start_ws_smoke_client(user_args: PackedStringArray, all_args: PackedStringArray) -> void:
+	var port: int = _parse_port(user_args, all_args, 17799)
+	var bot := WsSmokeClient.new()
+	add_child(bot)
+	bot.start(port)
+
+
+func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStringArray) -> void:
+	var port: int = _parse_port(user_args, all_args, int(GameSession.data.mmo_balance.get("server", {}).get("default_port", NetworkManager.DEFAULT_PORT)))
+	var ai_allies: bool = not (user_args.has("--no-ai-allies") or all_args.has("--no-ai-allies"))
+	var use_ws: bool = user_args.has("--ws") or all_args.has("--ws") or user_args.has("--websocket") or all_args.has("--websocket")
 
 	var err := NetworkManager.host_world(port, ai_allies, use_ws)
 	if err != OK:
@@ -47,8 +60,7 @@ func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStrin
 		return
 
 	print("[DEDICATED SERVER] Transport: %s on port %d" % ["WebSocket" if use_ws else "ENet", port])
-
-	var world_sc: MMOWorldScene = load("res://scenes/mmo/mmo_world_scene.tscn").instantiate()
+	var world_sc: MMOWorldScene = MMO_WORLD_SCENE.instantiate()
 	world_sc.is_dedicated_server = true
 	add_child(world_sc)
 	_current_screen = world_sc
@@ -104,7 +116,7 @@ func _show_classic_death(summary: Dictionary, class_id: String) -> void:
 
 func _show_mmo_world() -> void:
 	_clear_screen()
-	var world_sc: MMOWorldScene = load("res://scenes/mmo/mmo_world_scene.tscn").instantiate()
+	var world_sc: MMOWorldScene = MMO_WORLD_SCENE.instantiate()
 	world_sc.open_settings_requested.connect(_open_settings)
 	world_sc.exit_to_title_requested.connect(_show_title)
 	add_child(world_sc)

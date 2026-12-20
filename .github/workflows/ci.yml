@@ -7,12 +7,33 @@ on:
     branches: [ main, master ]
 
 env:
-  GODOT_VERSION: "4.3"
+  GODOT_VERSION: "4.8"
   GODOT_EXPORT_PRESETS_PATH: "export_presets.cfg"
 
 jobs:
+  lint:
+    name: GDScript Lint & Format Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install gdtoolkit
+        run: pip install "gdtoolkit==4.8.0"
+
+      - name: Run gdlint Across Repository
+        run: gdlint core entities services scenes tests tools ui
+
+      - name: Run gdformat --check on Tests & Fix-Round Scripts
+        run: |
+          gdformat --line-length 140 --check tests/*.gd tools/ws_smoke_client.gd
+
   test:
-    name: Headless Test Suite & Balance Sim
+    name: Headless Test Suite, WS Smoke & Balance Sim
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,13 +58,17 @@ jobs:
           godot --headless --path . --import --quit
           godot --headless --path . --script res://tests/run_tests.gd
 
-      - name: Dedicated Server Boot Smoke Test
+      - name: Live Dedicated WebSocket Server + Client Smoke Test
         run: |
-          godot --headless --path . --quit-after 30 -- --server --port=17799
+          godot --headless --path . -- --server --port=17799 --ws > /tmp/ws_server.log 2>&1 &
+          SRV_PID=$!
+          trap "kill $SRV_PID 2>/dev/null || true" EXIT
+          sleep 3
+          timeout 30s godot --headless --path . -- --smoke-ws-client --port=17799
 
   export-web:
-    name: Export Web Build
-    needs: test
+    name: Export Web Build & HTTP Smoke Check
+    needs: [lint, test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,11 +84,30 @@ jobs:
           unzip -q templates.tpz
           cp -r templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
 
-      - name: Export Web Artifact
+      - name: Export Web Artifact & Verify Output Files
         run: |
           mkdir -p build/web
           godot --headless --path . --import --quit
           godot --headless --path . --export-release "Web" build/web/index.html
+          test -s build/web/index.html
+          ls build/web/*.wasm
+          ls build/web/*.pck
+
+      - name: Serve Web Build & Verify HTTP 200
+        run: |
+          python3 -m http.server 8080 --directory build/web > /tmp/web_srv.log 2>&1 &
+          WEB_PID=$!
+          trap "kill $WEB_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 15); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/index.html || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "Web smoke check OK: HTTP 200"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Web smoke check failed (HTTP=$STATUS)"
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
@@ -72,18 +116,39 @@ jobs:
 
   export-android-unsigned:
     name: Export Unsigned Debug Android APK
-    needs: test
+    needs: [lint, test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 17 & Android SDK
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Packages & Generate Debug Keystore
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Write Godot 4.8 Headless Editor Settings for Android Export
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          cat <<EOF > "$HOME/.config/godot/editor_settings-4.8.tres"
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
 
       - name: Download Godot & Export Templates
         run: |
@@ -96,11 +161,15 @@ jobs:
           unzip -q templates.tpz
           cp -r templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
 
-      - name: Export Debug APK
+      - name: Export Debug APK & Verify Size (> 5 MB)
         run: |
           mkdir -p build/android
           godot --headless --path . --import --quit
           godot --headless --path . --export-debug "Android" build/android/emberwatch_ashen_veil.apk
+          test -f build/android/emberwatch_ashen_veil.apk
+          APK_BYTES=$(stat -c%s build/android/emberwatch_ashen_veil.apk)
+          echo "APK size: ${APK_BYTES} bytes"
+          test "$APK_BYTES" -gt 5242880
 
       - uses: actions/upload-artifact@v4
         with:

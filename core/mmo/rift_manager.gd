@@ -211,7 +211,7 @@ func on_player_died(world: MMOServerWorld, ps: MMOPlayerState) -> bool:
 	return true
 
 
-func respawn_player_in_rift(world: MMOServerWorld, ps: MMOPlayerState) -> bool:
+func respawn_player_in_rift(_world: MMOServerWorld, ps: MMOPlayerState) -> bool:
 	var inst: RiftInstance = get_instance_for_zone(ps.zone_id)
 	if inst == null or inst.finished_ended:
 		return false

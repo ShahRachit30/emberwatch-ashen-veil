@@ -245,7 +245,7 @@ static func _try_door_at(rng: RandomNumberGenerator, fm: FloorMap, p: Vector2i, 
 			fm.set_tile(p, TileTypes.Kind.DOOR_CLOSED)
 
 
-static func _bfs_room_dists(adj: Dictionary, start_idx: int, count: int) -> Dictionary:
+static func _bfs_room_dists(adj: Dictionary, start_idx: int, _count: int) -> Dictionary:
 	var dists: Dictionary = {start_idx: 0}
 	var q: Array[int] = [start_idx]
 	var head: int = 0

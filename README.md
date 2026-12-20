@@ -1,6 +1,8 @@
 # Emberwatch: Ashen Veil — Co-op 2D Action RPG & Procedural Rifts
 
-A real-time **2D Pixel-Art Co-op Action RPG** built in **Godot 4 (GDScript)** featuring authoritative multiplayer (ENet UDP & WebSocket), 4 interconnected world zones, **Seeded Procedural Rift Dungeons** (5–10 floors with Daily UTC seeds & party instances), **Classic Turn-Based ASCII Roguelike** mode, **Backpack Tetris** synergies, Level 20 talents, Blacksmith gem socketing, and full **Android touch controls**.
+[![CI](https://github.com/ShahRachit30/emberwatch-ashen-veil/actions/workflows/ci.yml/badge.svg)](https://github.com/ShahRachit30/emberwatch-ashen-veil/actions/workflows/ci.yml)
+
+A real-time **2D Pixel-Art Co-op Action RPG** built in **Godot 4.8 (GDScript)** featuring authoritative multiplayer (ENet UDP & WebSocket), 4 interconnected world zones, **Seeded Procedural Rift Dungeons** (5–10 floors with Daily UTC seeds & party instances), **Classic Turn-Based ASCII Roguelike** mode, **Backpack Tetris** synergies, Level 20 talents, Blacksmith gem socketing, and full **Android touch controls**.
 
 ---
 
@@ -43,9 +45,9 @@ git clone https://github.com/ShahRachit30/emberwatch-ashen-veil.git
 cd emberwatch-ashen-veil
 ```
 
-### 2. Run in Godot (4.3+ / 4.8 Standard, Non-.NET)
+### 2. Run in Godot (4.8 Standard, Non-.NET)
 
-- **Via Godot Editor**: Open Godot 4, click **Import**, select `project.godot`, and press **F5**.
+- **Via Godot Editor**: Open **Godot 4.8**, click **Import**, select `project.godot`, and press **F5**.
 - **Via Terminal (Windows PowerShell)**:
   ```powershell
   godot --path .
@@ -100,11 +102,12 @@ cd emberwatch-ashen-veil
   godot --headless --path . --export-debug "Android" build/android/emberwatch_ashen_veil.apk
   ```
   See [docs/ANDROID_TEST_CHECKLIST.md](docs/ANDROID_TEST_CHECKLIST.md) for SDK/keystore setup and on-device QA checklist.
-- **Web Build (`HTML5`)**:
+- **Web Build (`HTML5`)** *(uses `variant/thread_support=false` in `export_presets.cfg`, so `COOP`/`COEP` cross-origin isolation headers are not required; enable `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` only if you turn thread support on)*:
   ```bash
   godot --headless --path . --import --quit
   godot --headless --path . --export-release "Web" build/web/index.html
   ```
+- *(Both export presets target **Godot 4.8-stable** templates.)*
 
 ---
 
