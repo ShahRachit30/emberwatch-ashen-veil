@@ -1,4 +1,33 @@
+# Godot 4
 .godot/
+*.idx
+
+# Builds & Exports
 build/
+export/
+android/build/
+*.apk
+*.aab
+*.pck
+*.wasm
+
+# Keystores & Secrets
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.env
+.env.*
+
+# OS / Editor / Temp
 *.tmp
 __pycache__/
+.DS_Store
+Thumbs.db
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Generated media staging
+docs/media/*.tmp
