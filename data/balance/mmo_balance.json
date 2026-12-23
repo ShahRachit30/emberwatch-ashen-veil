@@ -28,7 +28,7 @@
     "min_max_hp": 40,
     "base_mana": 100.0,
     "hub_hp_regen_per_sec": 14.0,
-    "wild_hp_regen_per_sec": 2.2,
+    "wild_hp_regen_per_sec": 1.0,
     "hub_mana_regen_per_sec": 18.0,
     "wild_mana_regen_per_sec": 7.5,
     "move_speed_scale": 1.15,
@@ -71,7 +71,8 @@
     "sight_normal_px": 135.0,
     "sight_boss_px": 175.0,
     "aggro_keep_range_px": 280.0,
-    "attack_cooldown_sec": 1.25,
+    "speed_scale": 0.78,
+    "attack_cooldown_sec": 1.10,
     "boss_special_cd_p1_sec": 6.5,
     "boss_special_cd_p2_sec": 4.5,
     "cast_time_sec": 0.85,
@@ -96,6 +97,9 @@
     "max_revives_per_run": 3,
     "partial_reward_pct": 0.5,
     "completion_bonus_gold_per_floor": 35,
-    "completion_bonus_xp_per_floor": 45
+    "completion_bonus_xp_per_floor": 45,
+    "rift_hp_per_floor": 0.07,
+    "rift_dmg_per_floor": 0.095,
+    "rift_boss_dmg_mult": 1.20
   }
 }

@@ -297,6 +297,12 @@ func damage_player(world: MMOServerWorld, ps: MMOPlayerState, raw_dmg: int, sour
 
 
 func kill_player(world: MMOServerWorld, ps: MMOPlayerState, source_name: String) -> void:
+	world.emit_event({
+		"type": "player_died",
+		"peer_id": ps.peer_id,
+		"zone_id": ps.zone_id,
+		"source": source_name,
+	})
 	if not ps.rift_instance_id.is_empty():
 		var handled: bool = world.rift_mgr.on_player_died(world, ps)
 		if handled:
@@ -330,15 +336,17 @@ func respawn_player_at_hub(world: MMOServerWorld, ps: MMOPlayerState) -> void:
 
 
 func step_projectiles(world: MMOServerWorld, delta: float) -> void:
-	for i in range(world.projectiles.size() - 1, -1, -1):
-		var pr: MMOProjectileState = world.projectiles[i]
+	for pr_v in world.projectiles.duplicate():
+		var pr: MMOProjectileState = pr_v
+		if not world.projectiles.has(pr):
+			continue
 		var step_v: Vector2 = pr.vel * delta
 		pr.pos += step_v
 		pr.range_left -= step_v.length()
 		var zid: String = pr.zone_id
 
-		if pr.range_left <= 0.0 or not MMOZoneBuilder.is_world_walkable(world.zones[zid], pr.pos, 2.0):
-			world.projectiles.remove_at(i)
+		if not world.zones.has(zid) or pr.range_left <= 0.0 or not MMOZoneBuilder.is_world_walkable(world.zones[zid], pr.pos, 2.0):
+			world.projectiles.erase(pr)
 			continue
 
 		if pr.is_player:
@@ -352,7 +360,7 @@ func step_projectiles(world: MMOServerWorld, delta: float) -> void:
 						hit = true
 						break
 			if hit:
-				world.projectiles.remove_at(i)
+				world.projectiles.erase(pr)
 		else:
 			var hit_p := false
 			for pid_v in world.players.keys():
@@ -362,16 +370,19 @@ func step_projectiles(world: MMOServerWorld, delta: float) -> void:
 					hit_p = true
 					break
 			if hit_p:
-				world.projectiles.remove_at(i)
+				world.projectiles.erase(pr)
 
 
 func step_telegraphs(world: MMOServerWorld, delta: float) -> void:
-	for i in range(world.telegraphs.size() - 1, -1, -1):
-		var tg: MMOTelegraphState = world.telegraphs[i]
+	for tg_v in world.telegraphs.duplicate():
+		var tg: MMOTelegraphState = tg_v
+		if not world.telegraphs.has(tg):
+			continue
 		tg.timer -= delta
 		if tg.timer <= 0.0:
 			var zid: String = tg.zone_id
 			var rad: float = tg.radius
+			world.telegraphs.erase(tg)
 			world.emit_event({"type": "vfx", "kind": "ring", "zone_id": zid, "pos": tg.pos, "radius": rad, "color": tg.color})
 			if tg.is_player:
 				if world.players.has(tg.owner_id):
@@ -385,4 +396,3 @@ func step_telegraphs(world: MMOServerWorld, delta: float) -> void:
 					var ps: MMOPlayerState = world.players[int(pid_v)]
 					if ps.alive and ps.zone_id == zid and (ps.pos - tg.pos).length() <= rad:
 						damage_player(world, ps, tg.damage, "Boss AoE", tg.status_id, tg.status_dur)
-			world.telegraphs.remove_at(i)

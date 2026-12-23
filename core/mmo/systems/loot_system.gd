@@ -41,29 +41,41 @@ func handle_interact(world: MMOServerWorld, ps: MMOPlayerState) -> void:
 	for i in range(world.loot_bags.size() - 1, -1, -1):
 		var bag: MMOLootBagState = world.loot_bags[i]
 		if bag.zone_id == zid and (bag.pos - pos).length() <= 32.0:
-			var g: int = bag.gold
-			ps.gold += g
-			var msg := "+%d Gold" % g
+			var parts: Array[String] = []
+			if bag.gold > 0:
+				ps.gold += bag.gold
+				parts.append("+%d Gold" % bag.gold)
+				bag.gold = 0
+			var item_blocked: bool = false
 			if not bag.item_dict.is_empty():
 				var it := ItemInstance.from_dict(bag.item_dict)
+				var placed: bool = false
 				if it.category == "consumable":
-					var slotted := false
 					for qi in range(4):
 						if core.quick_slots[qi] == null:
 							core.quick_slots[qi] = it
-							slotted = true
+							placed = true
 							break
-					if not slotted and not core.inventory.add_auto(it):
-						world.emit_event({"type": "chat", "zone_id": zid, "peer_id": ps.peer_id, "sender": "LOOT", "text": "Bag full for %s!" % it.get_display_name()})
-						return
-				elif not core.inventory.add_auto(it):
+					if not placed:
+						placed = core.inventory.add_auto(it)
+				else:
+					placed = core.inventory.add_auto(it)
+				if placed:
+					bag.item_dict = {}
+					bag.has_item = false
+					parts.append(it.get_display_name())
+				else:
+					item_blocked = true
 					world.emit_event({"type": "chat", "zone_id": zid, "peer_id": ps.peer_id, "sender": "LOOT", "text": "Bag full for %s!" % it.get_display_name()})
-					return
-				msg += " & %s" % it.get_display_name()
-			world.loot_bags.remove_at(i)
-			world.emit_event({"type": "combat_text", "zone_id": zid, "pos": pos, "text": msg, "kind": "loot"})
-			world.emit_event({"type": "chat", "zone_id": zid, "peer_id": ps.peer_id, "sender": "LOOT", "text": "Looted %s." % msg})
-			return
+			if not parts.is_empty():
+				var msg: String = " & ".join(parts)
+				world.emit_event({"type": "combat_text", "zone_id": zid, "pos": pos, "text": msg, "kind": "loot"})
+				world.emit_event({"type": "chat", "zone_id": zid, "peer_id": ps.peer_id, "sender": "LOOT", "text": "Looted %s." % msg})
+			if not bag.has_item and bag.gold <= 0:
+				world.loot_bags.remove_at(i)
+				return
+			if not item_blocked or not parts.is_empty():
+				return
 
 	var zdef: Dictionary = world.zones[zid]["def"]
 	var tp_px: float = MMOServerWorld.TILE_PX

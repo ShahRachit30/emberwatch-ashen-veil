@@ -334,6 +334,11 @@ func _generate_floor_zone(world: MMOServerWorld, inst: RiftInstance, floor_idx: 
 	}
 	world.zones[zid] = {"id": zid, "def": zdef, "width": w, "height": h, "grid": grid}
 
+	var rcfg: Dictionary = world.data.mmo_balance.get("rifts", {})
+	var rift_hp_mult: float = 1.0 + float(rcfg.get("rift_hp_per_floor", 0.0)) * float(maxi(0, floor_idx - 1))
+	var rift_dmg_mult: float = 1.0 + float(rcfg.get("rift_dmg_per_floor", 0.0)) * float(maxi(0, floor_idx - 1))
+	var boss_dmg_mult: float = float(rcfg.get("rift_boss_dmg_mult", 1.0))
+
 	var zone_mobs: Array[MMOMonsterState] = []
 	var boss_id: int = 0
 	var has_boss := false
@@ -342,9 +347,12 @@ func _generate_floor_zone(world: MMOServerWorld, inst: RiftInstance, floor_idx: 
 		var m_is_boss := str(cm.ai_behaviour) == "boss" or str(cm.def_id).ends_with("_boss")
 		var m_state := world.monster_sys.create_mob(world, zid, cm.def_id, m_world_pos, floor_idx, cm.is_elite, m_is_boss)
 		if m_state != null:
-			# Override with exact deterministic HP/dmg from generator's depth scaling + affixes
-			m_state.max_hp = maxi(m_state.max_hp, cm.get_max_hp())
+			# Override with exact deterministic HP/dmg from generator's depth scaling + rift tunables
+			m_state.max_hp = maxi(m_state.max_hp, int(round(float(cm.get_max_hp()) * rift_hp_mult)))
 			m_state.hp = m_state.max_hp
+			var total_dmg_m: float = rift_dmg_mult * (boss_dmg_mult if m_is_boss else 1.0)
+			m_state.dmg_min = maxi(2, int(round(float(m_state.dmg_min) * total_dmg_m)))
+			m_state.dmg_max = maxi(m_state.dmg_min, int(round(float(m_state.dmg_max) * total_dmg_m)))
 			if m_is_boss:
 				has_boss = true
 				boss_id = m_state.id
@@ -355,6 +363,10 @@ func _generate_floor_zone(world: MMOServerWorld, inst: RiftInstance, floor_idx: 
 		var bpos := Vector2((float(fm.stairs_pos.x) + 0.5) * TILE_PX, (float(fm.stairs_pos.y) + 0.5) * TILE_PX)
 		var b_state := world.monster_sys.create_mob(world, zid, final_boss_def, bpos, floor_idx, false, true)
 		if b_state != null:
+			b_state.max_hp = maxi(b_state.max_hp, int(round(float(b_state.max_hp) * rift_hp_mult)))
+			b_state.hp = b_state.max_hp
+			b_state.dmg_min = maxi(2, int(round(float(b_state.dmg_min) * rift_dmg_mult * boss_dmg_mult)))
+			b_state.dmg_max = maxi(b_state.dmg_min, int(round(float(b_state.dmg_max) * rift_dmg_mult * boss_dmg_mult)))
 			zone_mobs.append(b_state)
 			boss_id = b_state.id
 

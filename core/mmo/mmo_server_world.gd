@@ -377,10 +377,13 @@ func _step_players(delta: float) -> void:
 			StatusSystem.recompute_player_derived(ps)
 
 		var zid: String = ps.zone_id
+		if not zones.has(zid):
+			continue
 		var zdef: Dictionary = zones[zid]["def"]
 		var in_hub: bool = bool(zdef.get("safe_zone", false))
-		var hp_regen: float = 14.0 if in_hub else 2.2
-		var mp_regen: float = 18.0 if in_hub else 7.5
+		var pcfg: Dictionary = data.mmo_balance.get("player", {})
+		var hp_regen: float = float(pcfg.get("hub_hp_regen_per_sec", 14.0)) if in_hub else float(pcfg.get("wild_hp_regen_per_sec", 0.6))
+		var mp_regen: float = float(pcfg.get("hub_mana_regen_per_sec", 18.0)) if in_hub else float(pcfg.get("wild_mana_regen_per_sec", 7.5))
 		if int(world_time * 10.0) != int((world_time - delta) * 10.0) and rng.randf() < hp_regen * 0.1:
 			ps.hp = mini(ps.max_hp, ps.hp + 1)
 		if in_hub:
@@ -389,6 +392,9 @@ func _step_players(delta: float) -> void:
 
 		StatusSystem.tick_player_statuses(ps, delta, self)
 		if not ps.alive:
+			continue
+		zid = ps.zone_id
+		if not zones.has(zid):
 			continue
 
 		if ps.cast_timer > 0.0:
@@ -402,6 +408,9 @@ func _step_players(delta: float) -> void:
 				var spd: float = clampf(float(ps.core.get_speed()) * 1.15, 70.0, 195.0)
 				if StatusSystem.has_status(ps.statuses, "slow"):
 					spd *= 0.65
+				zid = ps.zone_id
+				if not zones.has(zid):
+					continue
 				var zdata: Dictionary = zones[zid]
 				var cur: Vector2 = ps.pos
 				var step_v: Vector2 = ps.move_vec * spd * delta

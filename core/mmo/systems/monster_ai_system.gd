@@ -49,9 +49,10 @@ func create_mob(world: MMOServerWorld, zid: String, def_id: String, spawn_pos: V
 	m.max_hp = max_hp
 	m.dmg_min = dmg_min
 	m.dmg_max = dmg_max
+	var mcfg_c: Dictionary = world.data.mmo_balance.get("monsters", {})
 	m.armour = int(mdef.get("armour", 2)) + depth
 	m.evasion = int(mdef.get("evasion", 5))
-	m.speed = float(mdef.get("speed", 95)) * 0.72
+	m.speed = float(mdef.get("speed", 95)) * float(mcfg_c.get("speed_scale", 0.72))
 	m.attack_range = float(mdef.get("range", 1)) * 28.0 + 12.0
 	m.ai_behaviour = str(mdef.get("ai_behaviour", "melee_chaser"))
 	m.xp_reward = int(mdef.get("xp", 12)) * (2 if elite else 1)
@@ -156,7 +157,7 @@ func step_monsters(world: MMOServerWorld, delta: float) -> void:
 					m.pos = aky
 			elif dist <= atk_r:
 				if m.attack_cd <= 0.0:
-					m.attack_cd = 1.25
+					m.attack_cd = float(world.data.mmo_balance.get("monsters", {}).get("attack_cooldown_sec", 1.25))
 					if atk_r > 60.0:
 						var dir: Vector2 = to_p.normalized()
 						world.combat_sys.spawn_projectile(world, m.id, false, zid, m.pos + dir * 10.0, dir * 240.0, atk_r + 40.0, float(m.dmg_max), "", 0.0, "#ff5844")

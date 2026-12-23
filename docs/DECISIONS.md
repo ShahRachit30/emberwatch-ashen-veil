@@ -76,3 +76,8 @@
    - Stored per-player saves under `user://server_characters/<player_id>.json` via `CharacterStore` (atomic temp+flush+rename, 3 rotating `.bak1`–`.bak3` backups, `SCHEMA_VERSION = 2` with schema `1 -> 2` migration) authenticated by client `user://identity.json` (`player_id` + salted SHA-256 verified `token`).
    - Kept `character_store` opt-in on raw unit-test `MMOServerWorld` instances so existing 3-arg unit tests remain intact, while `NetSession` always initializes `enable_character_store()` for dedicated and listen servers.
    - Mid-rift disconnects persist all loot/gold/quests and normalize spawn `zone_id` to `emberwatch_hub` upon reconnect.
+
+5. **Real-World Godot Balance Calibration (`Fix 4`)**:
+   - Replaced Python-only Rift tuning with real `MMOServerWorld` + `RiftManager` simulations (`tools/balance_bot.gd` at `dt = 0.05s` 20 Hz tick so movement never overshoots 24 px corridors).
+   - Because un-tuned Godot cleared **70.0%** vs. Python's **12.2%**, wired `wild_hp_regen_per_sec`, `monsters.speed_scale`, `monsters.attack_cooldown_sec`, and `rifts.rift_*` scaling into `data/balance/mmo_balance.json` (preserving Classic Roguelike `combat_balance.json` and existing `test_rifts.gd` `max_revives_per_run = 3`), achieving **8.00%** (`competent`) and **0.00%** (`random`, `cautious`) across 300 10-floor rifts (`seeds 10000–10099`).
+   - Placed the reduced CI balance band gate in `.github/workflows/balance.yml` (`schedule` + `workflow_dispatch`) to keep PR CI fast.

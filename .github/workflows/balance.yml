@@ -1,0 +1,68 @@
+name: Balance Band Check
+
+on:
+  schedule:
+    - cron: "0 4 * * 1" # Weekly Monday 04:00 UTC
+  workflow_dispatch:
+    inputs:
+      runs_per_policy:
+        description: "Runs per policy (random + competent)"
+        required: false
+        default: "40"
+        type: string
+      min_clear:
+        description: "Minimum allowed competent clear rate (0.0 - 1.0)"
+        required: false
+        default: "0.05"
+        type: string
+      max_clear:
+        description: "Maximum allowed competent clear rate (0.0 - 1.0)"
+        required: false
+        default: "0.15"
+        type: string
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_TAG: "4.8-stable"
+
+jobs:
+  balance-sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Godot ${{ env.GODOT_VERSION }} headless
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv Godot_v${GODOT_TAG}_linux.x86_64 /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          rm -f godot.zip
+
+      - name: Import project assets
+        run: godot --headless --path . --import --quit
+
+      - name: Run reduced Godot Rift balance sweep & assert clear-rate band
+        env:
+          RUNS_PER_POLICY: ${{ inputs.runs_per_policy || '40' }}
+          MIN_CLEAR: ${{ inputs.min_clear || '0.05' }}
+          MAX_CLEAR: ${{ inputs.max_clear || '0.15' }}
+        run: |
+          godot --headless --path . --script res://tools/balance_bot.gd -- \
+            --runs="${RUNS_PER_POLICY}" \
+            --floors=10 \
+            --policies=random,competent \
+            --min-clear="${MIN_CLEAR}" \
+            --max-clear="${MAX_CLEAR}" \
+            --max-random-clear=0.01 \
+            --check-band \
+            --csv=build/balance_ci.csv
+
+      - name: Upload balance CSV
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: balance-ci-csv
+          path: build/balance_ci.csv
