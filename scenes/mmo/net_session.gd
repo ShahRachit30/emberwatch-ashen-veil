@@ -53,13 +53,16 @@ func start_session(dedicated: bool) -> void:
 			rpc_reliable_snapshot(server_world.build_full_snapshot("emberwatch_hub", 1))
 			events_received.emit([{"type": "chat", "zone_id": "all", "sender": "SYSTEM", "text": "Hosting Emberwatch: Ashen Veil on port %d." % NetworkManager.host_port}])
 	else:
-		NetworkManager.server_disconnected.connect(func() -> void:
-			if NetworkManager.last_disconnect_reason.is_empty():
-				NetworkManager.last_disconnect_reason = "Disconnected from server (connection lost or server restarted)."
-			disconnected_from_server.emit()
-		)
+		if not NetworkManager.server_disconnected.is_connected(_on_network_server_disconnected):
+			NetworkManager.server_disconnected.connect(_on_network_server_disconnected)
 		var ident: Dictionary = CharacterStore.load_or_create_client_identity()
 		rpc_client_hello.rpc_id(1, NetworkManager.local_player_name, NetworkManager.local_class_id, str(ident["player_id"]), str(ident["token"]), ServerGuard.PROTOCOL_VERSION)
+
+
+func _on_network_server_disconnected() -> void:
+	if NetworkManager.last_disconnect_reason.is_empty():
+		NetworkManager.last_disconnect_reason = "Disconnected from server (connection lost or server restarted)."
+	disconnected_from_server.emit()
 
 
 func _notification(what: int) -> void:
@@ -71,6 +74,12 @@ func _notification(what: int) -> void:
 
 func _exit_tree() -> void:
 	flush_server_saves()
+	if NetworkManager.peer_connected_id.is_connected(_on_server_peer_joined):
+		NetworkManager.peer_connected_id.disconnect(_on_server_peer_joined)
+	if NetworkManager.peer_disconnected_id.is_connected(_on_server_peer_left):
+		NetworkManager.peer_disconnected_id.disconnect(_on_server_peer_left)
+	if NetworkManager.server_disconnected.is_connected(_on_network_server_disconnected):
+		NetworkManager.server_disconnected.disconnect(_on_network_server_disconnected)
 
 
 func flush_server_saves() -> void:

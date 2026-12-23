@@ -148,7 +148,7 @@ func _ready() -> void:
 	center_box.add_child(_prompt_lbl)
 
 	var ver_lbl := Label.new()
-	ver_lbl.text = "v1.0  •  Godot 4"
+	ver_lbl.text = "v2.1.0  •  Godot 4.8"
 	ver_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver_lbl.offset_left = -180
 	ver_lbl.offset_top = -34

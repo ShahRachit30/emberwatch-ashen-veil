@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ShahRachit30/emberwatch-ashen-veil/actions/workflows/ci.yml/badge.svg)](https://github.com/ShahRachit30/emberwatch-ashen-veil/actions/workflows/ci.yml)
 
-A real-time **2D Pixel-Art Co-op Action RPG** built in **Godot 4.8 (GDScript)** featuring authoritative multiplayer (ENet UDP & WebSocket), 4 interconnected world zones, **Seeded Procedural Rift Dungeons** (5–10 floors with Daily UTC seeds & party instances), **Classic Turn-Based ASCII Roguelike** mode, **Backpack Tetris** synergies, Level 20 talents, Blacksmith gem socketing, and full **Android touch controls**.
+**Version `2.1.0`** — A real-time **2D Pixel-Art Co-op Action RPG** built in **Godot 4.8 (GDScript)** featuring authoritative multiplayer (ENet UDP & WebSocket), 4 interconnected world zones, **Seeded Procedural Rift Dungeons** (5–10 floors with Daily UTC seeds & party instances), **Classic Turn-Based ASCII Roguelike** mode, **Backpack Tetris** synergies, Level 20 talents, Blacksmith gem socketing, accessibility & multi-language UI, Docker/Caddy online hosting, and full **Android touch controls**.
 
 ---
 

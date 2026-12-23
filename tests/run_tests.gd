@@ -22,8 +22,8 @@ func _init() -> void:
 
 	for mod_name in modules:
 		var script_res: GDScript = load("res://tests/" + mod_name)
-		if script_res == null:
-			ctx.check(false, "Failed to load test module: " + mod_name)
+		if script_res == null or not script_res.can_instantiate():
+			ctx.check(false, "Failed to load/compile test module: " + mod_name)
 			continue
 		var suite: Variant = script_res.new()
 		suite.call("run", data, ctx)

@@ -101,3 +101,8 @@
    - Added off-by-default `PerfOverlay` (`scenes/mmo/perf_overlay.gd`, toggled in Settings or by 4-tapping the top `EMBERWATCH: ASHEN VEIL` banner) logging FPS, frame time, RTT ping, packet loss, RX KB/s, entity counts, static memory, and once-per-minute summaries to `user://perf_log.txt`.
    - Added `NOTIFICATION_APPLICATION_PAUSED`/`RESUMED` audio focus handling and `NOTIFICATION_WM_GO_BACK_REQUEST` modal/settings navigation in `MMOWorldScene`, plus cross-platform `tools/adb_*.ps1`/`.sh` helpers.
    - Verified Play Store API requirement on `2026-12-23` (**API 36 / Android 16** required since August 31, 2026), updated `export_presets.cfg` with `target_sdk="36"`, adaptive icon assets (`assets/icons/`), and an `"Android AAB"` Gradle export preset, and documented submission details in `docs/PLAY_STORE.md`.
+
+10. **Code Quality Pass, Signal Cleanup, Classic Smoke & Version `2.1.0` (`Fix 9`)**:
+    - Added `_exit_tree()` signal disconnections across `NetSession`, `TitleScreen`, `MMOWorldScene`, and `DungeonScreen` so autoloads (`NetworkManager`, `SettingsService`) never hold stale connections after screen teardown.
+    - Verified all 32 monsters, 82 items, 16 quests, and 66 translation keys are reachable/used cleanly.
+    - Added `tests/test_classic_mode.gd` + `--smoke-classic` UI transition check (`DungeonScreen -> DeathScreen -> TitleScreen`), updated `docs/ARCHITECTURE.md` and `CHANGELOG.md`, and bumped version to `2.1.0` (`version/code=3`).

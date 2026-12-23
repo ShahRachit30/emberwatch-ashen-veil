@@ -15,6 +15,9 @@ func _ready() -> void:
 	if args.has("--smoke-ws-client") or all_args.has("--smoke-ws-client"):
 		_start_ws_smoke_client(args, all_args)
 		return
+	if args.has("--smoke-classic") or all_args.has("--smoke-classic"):
+		call_deferred("_run_classic_ui_smoke")
+		return
 	var is_server := args.has("--server") or all_args.has("--server")
 	if is_server:
 		_start_dedicated_server(args, all_args)
@@ -164,3 +167,36 @@ func _show_mmo_world() -> void:
 func _open_settings() -> void:
 	var so: SettingsOverlay = load("res://scenes/settings/settings_overlay.tscn").instantiate()
 	add_child(so)
+
+
+func _run_classic_ui_smoke() -> void:
+	_show_classic_dungeon("warden", 1337)
+	await get_tree().process_frame
+	if not (_current_screen is DungeonScreen):
+		push_error("[CLASSIC_SMOKE] Failed to mount DungeonScreen")
+		get_tree().quit(1)
+		return
+	var summary := {
+		"seed": 1337,
+		"depth_reached": 2,
+		"turns": 15,
+		"kills": 2,
+		"level": 2,
+		"victory": false,
+		"killed_by": "Crypt Rat",
+		"cause_of_death": "Slain on Floor 2",
+	}
+	_show_classic_death(summary, "warden")
+	await get_tree().process_frame
+	if not (_current_screen is DeathScreen):
+		push_error("[CLASSIC_SMOKE] Failed to mount DeathScreen")
+		get_tree().quit(1)
+		return
+	_show_title()
+	await get_tree().process_frame
+	if not (_current_screen is TitleScreen):
+		push_error("[CLASSIC_SMOKE] Failed to return to TitleScreen")
+		get_tree().quit(1)
+		return
+	print("CLASSIC_UI_SMOKE_PASSED")
+	get_tree().quit(0)

@@ -38,6 +38,15 @@ func _ready() -> void:
 		NetworkManager.last_disconnect_reason = ""
 
 
+func _exit_tree() -> void:
+	if NetworkManager.connection_succeeded.is_connected(_on_client_connected):
+		NetworkManager.connection_succeeded.disconnect(_on_client_connected)
+	if NetworkManager.connection_failed.is_connected(_on_client_failed):
+		NetworkManager.connection_failed.disconnect(_on_client_failed)
+	if NetworkManager.reconnect_status_changed.is_connected(_on_reconnect_status):
+		NetworkManager.reconnect_status_changed.disconnect(_on_reconnect_status)
+
+
 func _load_tex(path: String) -> Texture2D:
 	if ResourceLoader.exists(path):
 		var t: Texture2D = ResourceLoader.load(path)

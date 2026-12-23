@@ -174,6 +174,11 @@ func _ready() -> void:
 	_full_sync()
 
 
+func _exit_tree() -> void:
+	if SettingsService.settings_changed.is_connected(_apply_visual_settings):
+		SettingsService.settings_changed.disconnect(_apply_visual_settings)
+
+
 func _build_ui() -> void:
 	var bg := ColorRect.new()
 	bg.color = Color(0.03, 0.03, 0.04, 1.0)

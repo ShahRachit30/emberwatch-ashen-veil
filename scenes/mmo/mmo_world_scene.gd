@@ -310,6 +310,13 @@ func _notification(what: int) -> void:
 				open_settings_requested.emit()
 
 
+func _exit_tree() -> void:
+	if SettingsService.settings_changed.is_connected(_on_settings_changed):
+		SettingsService.settings_changed.disconnect(_on_settings_changed)
+	if SettingsService.replay_tutorial_requested.is_connected(_on_replay_tutorial):
+		SettingsService.replay_tutorial_requested.disconnect(_on_replay_tutorial)
+
+
 func _is_near_npc(role: String) -> bool:
 	var my_p: MMOPlayerState = _find_local_player()
 	if my_p == null:

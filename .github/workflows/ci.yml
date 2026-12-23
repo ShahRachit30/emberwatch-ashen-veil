@@ -30,7 +30,7 @@ jobs:
 
       - name: Run gdformat --check on Tests & Fix-Round Scripts
         run: |
-          gdformat --line-length 140 --check tests/*.gd tools/ws_smoke_client.gd
+          gdformat --line-length 140 --check tests/*.gd core/mmo/character_store.gd core/mmo/health_endpoint.gd core/mmo/onboarding_manager.gd core/ui/accessibility_palette.gd scenes/mmo/perf_overlay.gd tools/balance_bot.gd tools/network_stress.gd tools/ws_smoke_client.gd
 
   test:
     name: Headless Test Suite, WS Smoke & Balance Sim
