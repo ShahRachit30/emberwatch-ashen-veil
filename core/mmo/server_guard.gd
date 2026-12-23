@@ -3,6 +3,7 @@ extends RefCounted
 
 ## Input validation, sanitization, and token-bucket per-peer rate limiting for MMO RPCs.
 
+const PROTOCOL_VERSION: int = 2
 const ALLOWED_INV_KINDS := ["equip", "unequip", "rotate", "move", "auto_pack", "use"]
 const ALLOWED_EQ_SLOTS := ["weapon", "armour", "trinket_1", "trinket_2"]
 const ALLOWED_NPC_KINDS := [
@@ -90,6 +91,26 @@ func get_violations(peer_id: int) -> int:
 
 func should_kick(peer_id: int) -> bool:
 	return peer_id != 1 and get_violations(peer_id) >= _max_violations
+
+
+static func format_hello_rejection(reason_code: String, expected_proto: int = PROTOCOL_VERSION) -> String:
+	match reason_code:
+		"protocol_mismatch":
+			return "Protocol version mismatch (server requires v%d). Please update your client." % expected_proto
+		"server_full":
+			return "Server is currently full. Please try again shortly."
+		"invalid_token":
+			return "Character identity check failed (secret token mismatch)."
+		"hello_rate_limited":
+			return "Too many login attempts from your address. Please wait a moment."
+		"kicked_rate_limit":
+			return "Disconnected by server: rate limit exceeded."
+		"invalid_class_id":
+			return "Selected hero class is not supported by this server."
+		"duplicate_registration":
+			return "Already registered on this connection."
+		_:
+			return "Connection rejected by server (%s)." % reason_code
 
 
 static func sanitize_player_name(raw_name: Variant, peer_id: int, max_len: int = 16) -> String:

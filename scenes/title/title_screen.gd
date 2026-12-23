@@ -31,6 +31,7 @@ func _ready() -> void:
 	_build_ui()
 	NetworkManager.connection_succeeded.connect(_on_client_connected)
 	NetworkManager.connection_failed.connect(_on_client_failed)
+	NetworkManager.reconnect_status_changed.connect(_on_reconnect_status)
 	_refresh()
 	if not NetworkManager.last_disconnect_reason.is_empty() and _status_lbl != null:
 		_status_lbl.text = NetworkManager.last_disconnect_reason
@@ -292,6 +293,8 @@ func _on_select_class(cid: String) -> void:
 
 
 func _on_host(load_saved: bool) -> void:
+	NetworkManager.auto_reconnect_enabled = false
+	NetworkManager.cancel_reconnect()
 	NetworkManager.local_player_name = _name_input.text.strip_edges()
 	NetworkManager.local_class_id = _selected_class
 	NetworkManager.load_saved_character = load_saved
@@ -306,6 +309,7 @@ func _on_host(load_saved: bool) -> void:
 
 
 func _on_join() -> void:
+	NetworkManager.auto_reconnect_enabled = true
 	NetworkManager.local_player_name = _name_input.text.strip_edges()
 	NetworkManager.local_class_id = _selected_class
 	NetworkManager.load_saved_character = false
@@ -326,3 +330,8 @@ func _on_client_connected() -> void:
 
 func _on_client_failed(reason: String) -> void:
 	_status_lbl.text = reason
+
+
+func _on_reconnect_status(msg: String) -> void:
+	if _status_lbl != null:
+		_status_lbl.text = msg

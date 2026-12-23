@@ -48,10 +48,48 @@ func _start_ws_smoke_client(user_args: PackedStringArray, all_args: PackedString
 	bot.start(port)
 
 
+func _parse_int_opt(user_args: PackedStringArray, all_args: PackedStringArray, prefix: String, env_key: String, fallback: int) -> int:
+	for a in user_args:
+		if a.begins_with(prefix) and a.substr(prefix.length()).is_valid_int():
+			return int(a.substr(prefix.length()))
+	for a in all_args:
+		if a.begins_with(prefix) and a.substr(prefix.length()).is_valid_int():
+			return int(a.substr(prefix.length()))
+	if not env_key.is_empty() and OS.has_environment(env_key):
+		var ev: String = OS.get_environment(env_key).strip_edges()
+		if ev.is_valid_int():
+			return int(ev)
+	return fallback
+
+
+func _parse_str_opt(user_args: PackedStringArray, all_args: PackedStringArray, prefix: String, env_key: String, fallback: String) -> String:
+	for a in user_args:
+		if a.begins_with(prefix):
+			return a.substr(prefix.length()).strip_edges()
+	for a in all_args:
+		if a.begins_with(prefix):
+			return a.substr(prefix.length()).strip_edges()
+	if not env_key.is_empty() and OS.has_environment(env_key):
+		var ev: String = OS.get_environment(env_key).strip_edges()
+		if not ev.is_empty():
+			return ev
+	return fallback
+
+
 func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStringArray) -> void:
-	var port: int = _parse_port(user_args, all_args, int(GameSession.data.mmo_balance.get("server", {}).get("default_port", NetworkManager.DEFAULT_PORT)))
+	var srv_cfg: Dictionary = GameSession.data.mmo_balance.get("server", {})
+	var port: int = clampi(_parse_int_opt(user_args, all_args, "--port=", "PORT", int(srv_cfg.get("default_port", NetworkManager.DEFAULT_PORT))), 1024, 65535)
+	var max_cl: int = clampi(_parse_int_opt(user_args, all_args, "--max-clients=", "MAX_CLIENTS", int(srv_cfg.get("max_clients", 16))), 1, 64)
+	var tick_hz: int = clampi(_parse_int_opt(user_args, all_args, "--tick-rate=", "TICK_RATE_HZ", int(srv_cfg.get("tick_rate_hz", 20))), 5, 60)
+	var h_port: int = _parse_int_opt(user_args, all_args, "--health-port=", "HEALTH_PORT", int(srv_cfg.get("health_port", 8080)))
+	var c_dir: String = _parse_str_opt(user_args, all_args, "--char-store=", "CHAR_STORE_DIR", "")
 	var ai_allies: bool = not (user_args.has("--no-ai-allies") or all_args.has("--no-ai-allies"))
-	var use_ws: bool = user_args.has("--ws") or all_args.has("--ws") or user_args.has("--websocket") or all_args.has("--websocket")
+	var use_ws: bool = user_args.has("--ws") or all_args.has("--ws") or user_args.has("--websocket") or all_args.has("--websocket") or OS.get_environment("USE_WEBSOCKET") == "1"
+
+	NetworkManager.max_clients_limit = max_cl
+	NetworkManager.tick_rate_override = tick_hz
+	NetworkManager.health_port = maxi(0, h_port)
+	NetworkManager.char_store_dir_override = c_dir
 
 	var err := NetworkManager.host_world(port, ai_allies, use_ws)
 	if err != OK:

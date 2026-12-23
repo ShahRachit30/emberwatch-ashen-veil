@@ -1,0 +1,39 @@
+# Caddy 2 TLS Reverse Proxy & Web Export Configuration
+# Replace play.example.com with your DNS A/AAAA hostname before deploying.
+# Automatic Let's Encrypt certificates are provisioned once ports 80 and 443 are reachable.
+
+play.example.com {
+	encode gzip zstd
+
+	# WebSocket multiplayer traffic (wss://play.example.com/ws -> dedicated server TCP 7777)
+	@websocket {
+		path /ws*
+		header Connection *Upgrade*
+		header Upgrade websocket
+	}
+	handle @websocket {
+		reverse_proxy emberwatch-server:7777
+	}
+
+	# Lightweight server health & aggregate player count JSON (no PII)
+	handle /healthz {
+		reverse_proxy emberwatch-server:8080
+	}
+	handle /status {
+		reverse_proxy emberwatch-server:8080
+	}
+
+	# Serve Godot 4.8 Web Export (export_presets.cfg has variant/thread_support=false,
+	# so SharedArrayBuffer / COOP+COEP headers are not required. If you enable thread_support=true,
+	# uncomment the two header lines below.)
+	handle {
+		root * /srv/web
+		file_server
+		header {
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			# Cross-Origin-Opener-Policy "same-origin"
+			# Cross-Origin-Embedder-Policy "require-corp"
+		}
+	}
+}

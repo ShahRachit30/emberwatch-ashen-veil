@@ -86,3 +86,8 @@
    - Hardened `ServerGuard.validate_npc_action("enter_rift")`, bounded `handle_chat_rpc` / `sanitize_player_name` string slicing, capped `_ip_hello_buckets`, and required verified `base_seq > 0` history hits in `ClientNetState.ingest_packet`.
    - Duplicate-identity reconnects in `MMOServerWorld.handle_hello_rpc` flush and kick the stale session **only after** salted SHA-256 token verification succeeds, preventing unauthenticated session-kick DoS.
    - Server disconnects record `NetworkManager.last_disconnect_reason` and return `MMOWorldScene` cleanly to `TitleScreen` with the reason shown.
+
+7. **Hosting, Protocol Handshake & `/healthz` Endpoint (`Fix 6`)**:
+   - Added `ServerGuard.PROTOCOL_VERSION = 2` check in `rpc_client_hello` / `handle_hello_rpc`, `max_clients` cap enforcement, and reliable `rpc_hello_rejected` messages before graceful peer disconnect (`disconnect_peer(..., false)`) alongside exponential backoff auto-reconnect (`[1, 2, 4, 8, 15]s`) on transient drops only.
+   - Implemented non-blocking `HealthEndpoint` (`core/mmo/health_endpoint.gd`) using Godot's native `TCPServer` for `/healthz` and `/status` (returning JSON status, protocol version, player count, max players, uptime with zero PII).
+   - Configured `Dockerfile` + `docker-compose.yml` to run Godot `4.8` headless directly over a persistent `/data/characters` volume (`--char-store=/data/characters`) so saves are independent of OS `user://` directory quirks, fronted by `deploy/Caddyfile` (`wss://` + static web export).

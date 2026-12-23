@@ -22,6 +22,7 @@ var guard: ServerGuard = ServerGuard.new()
 var character_store: CharacterStore = null
 var last_hello_error: String = ""
 var last_kicked_peers: Array[int] = []
+var max_clients_override: int = 0
 
 var _peer_snap_history: Dictionary = {} # peer_id -> Array[Dictionary]
 var _peer_snap_seq: Dictionary = {} # peer_id -> int
@@ -217,9 +218,15 @@ func handle_hello_rpc(
 	raw_class_id: Variant,
 	raw_player_id: Variant = "",
 	raw_token: Variant = "",
-	peer_ip: String = ""
+	peer_ip: String = "",
+	client_proto: int = ServerGuard.PROTOCOL_VERSION
 ) -> bool:
 	last_hello_error = ""
+	var expected_proto: int = int(data.mmo_balance.get("server", {}).get("protocol_version", ServerGuard.PROTOCOL_VERSION))
+	if client_proto != expected_proto:
+		last_hello_error = "protocol_mismatch"
+		guard.record_violation(peer_id)
+		return false
 	if not guard.consume_hello_rate(peer_id, peer_ip, world_time):
 		last_hello_error = "hello_rate_limited"
 		return false
@@ -259,6 +266,11 @@ func handle_hello_rpc(
 			var fresh_rec: Dictionary = character_store.load_record(clean_pid)
 			if not fresh_rec.is_empty():
 				saved_dict = (fresh_rec.get("character", {}) as Dictionary).duplicate(true)
+
+	var cap: int = maxi(1, max_clients_override if max_clients_override > 0 else int(data.mmo_balance.get("server", {}).get("max_clients", 16)))
+	if not players.has(peer_id) and players.size() >= cap:
+		last_hello_error = "server_full"
+		return false
 
 	var ps: MMOPlayerState = register_player(peer_id, str(res["name"]), str(res["class_id"]), saved_dict)
 	ps.player_id = clean_pid

@@ -9,6 +9,7 @@ signal disconnected_from_server
 
 var is_dedicated_server: bool = false
 var server_world: MMOServerWorld = null
+var health_endpoint: HealthEndpoint = null
 var _net_sync_accum: float = 0.0
 var _autosave_accum: float = 0.0
 var _shutdown_flushed: bool = false
@@ -22,10 +23,18 @@ func start_session(dedicated: bool) -> void:
 			get_tree().set_auto_accept_quit(false)
 		server_world = MMOServerWorld.new()
 		server_world.initialize(GameSession.data, 4242, NetworkManager.spawn_ai_allies)
-		server_world.enable_character_store()
+		server_world.max_clients_override = NetworkManager.max_clients_limit
+		server_world.enable_character_store(NetworkManager.char_store_dir_override)
 		NetworkManager.peer_connected_id.connect(_on_server_peer_joined)
 		NetworkManager.peer_disconnected_id.connect(_on_server_peer_left)
 		if is_dedicated_server:
+			if NetworkManager.health_port > 0:
+				health_endpoint = HealthEndpoint.new()
+				var herr: int = health_endpoint.start(NetworkManager.health_port)
+				if herr == OK:
+					print("[DEDICATED SERVER] Health endpoint listening on :%d/healthz" % NetworkManager.health_port)
+				else:
+					push_warning("[DEDICATED SERVER] Could not bind health port %d (err=%d)" % [NetworkManager.health_port, herr])
 			print("[DEDICATED SERVER] Hosting Emberwatch: Ashen Veil on port %d (store: %s)" % [NetworkManager.host_port, server_world.character_store.store_dir])
 		else:
 			var ident: Dictionary = CharacterStore.load_or_create_client_identity()
@@ -50,7 +59,7 @@ func start_session(dedicated: bool) -> void:
 			disconnected_from_server.emit()
 		)
 		var ident: Dictionary = CharacterStore.load_or_create_client_identity()
-		rpc_client_hello.rpc_id(1, NetworkManager.local_player_name, NetworkManager.local_class_id, str(ident["player_id"]), str(ident["token"]))
+		rpc_client_hello.rpc_id(1, NetworkManager.local_player_name, NetworkManager.local_class_id, str(ident["player_id"]), str(ident["token"]), ServerGuard.PROTOCOL_VERSION)
 
 
 func _notification(what: int) -> void:
@@ -65,6 +74,8 @@ func _exit_tree() -> void:
 
 
 func flush_server_saves() -> void:
+	if health_endpoint != null:
+		health_endpoint.stop()
 	if _shutdown_flushed or server_world == null or not NetworkManager.is_authority():
 		return
 	_shutdown_flushed = true
@@ -82,6 +93,9 @@ func local_peer_id() -> int:
 func step_server(delta: float, cached_me_data: Dictionary) -> void:
 	if not NetworkManager.is_authority() or server_world == null:
 		return
+	if health_endpoint != null:
+		var expected_proto: int = int(GameSession.data.mmo_balance.get("server", {}).get("protocol_version", ServerGuard.PROTOCOL_VERSION))
+		health_endpoint.poll(server_world, server_world.max_clients_override if server_world.max_clients_override > 0 else 16, expected_proto)
 	var evs: Array = server_world.step(delta)
 	if not evs.is_empty():
 		for ev_v in evs:
@@ -96,7 +110,9 @@ func step_server(delta: float, cached_me_data: Dictionary) -> void:
 			rpc_receive_events(evs)
 
 	_net_sync_accum += delta
-	var tick_dt: float = 1.0 / maxf(5.0, float(GameSession.data.mmo_balance.get("server", {}).get("tick_rate_hz", 20)))
+	var default_hz: float = float(GameSession.data.mmo_balance.get("server", {}).get("tick_rate_hz", 20))
+	var eff_hz: float = float(NetworkManager.tick_rate_override) if NetworkManager.tick_rate_override > 0 else default_hz
+	var tick_dt: float = 1.0 / maxf(5.0, eff_hz)
 	if _net_sync_accum >= tick_dt:
 		_net_sync_accum = 0.0
 		for pid_v in server_world.players.keys():
@@ -164,7 +180,8 @@ func _kick_if_abusive(peer_id: int) -> void:
 		return
 	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(peer_id):
 		print("[SERVER] Disconnecting abusive peer %d" % peer_id)
-		multiplayer.multiplayer_peer.disconnect_peer(peer_id, true)
+		rpc_hello_rejected.rpc_id(peer_id, "kicked_rate_limit", ServerGuard.format_hello_rejection("kicked_rate_limit"))
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id, false)
 	server_world.unregister_player(peer_id)
 
 
@@ -191,26 +208,43 @@ func _get_peer_ip(peer_id: int) -> String:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func rpc_client_hello(p_name: String, class_id: String, player_id: String = "", auth_token: String = "") -> void:
+func rpc_client_hello(
+	p_name: String, class_id: String, player_id: String = "", auth_token: String = "", client_proto: int = 0
+) -> void:
 	if not NetworkManager.is_authority() or server_world == null:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
 	if sender_id == 0:
 		sender_id = 1
 	var peer_ip: String = _get_peer_ip(sender_id)
-	if not server_world.handle_hello_rpc(sender_id, p_name, class_id, player_id, auth_token, peer_ip):
-		if server_world.last_hello_error == "invalid_token" and sender_id > 1 and multiplayer.multiplayer_peer != null:
+	if not server_world.handle_hello_rpc(sender_id, p_name, class_id, player_id, auth_token, peer_ip, client_proto):
+		var err_code: String = server_world.last_hello_error
+		var expected_proto: int = int(GameSession.data.mmo_balance.get("server", {}).get("protocol_version", ServerGuard.PROTOCOL_VERSION))
+		var msg: String = ServerGuard.format_hello_rejection(err_code, expected_proto)
+		if sender_id > 1 and multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(sender_id):
+			rpc_hello_rejected.rpc_id(sender_id, err_code, msg)
+		if err_code in ["invalid_token", "protocol_mismatch", "server_full"] and sender_id > 1 and multiplayer.multiplayer_peer != null:
 			if multiplayer.get_peers().has(sender_id):
-				multiplayer.multiplayer_peer.disconnect_peer(sender_id, true)
+				multiplayer.multiplayer_peer.disconnect_peer(sender_id, false)
 		else:
 			_kick_if_abusive(sender_id)
 		return
 	for old_pid in server_world.last_kicked_peers:
 		if old_pid > 1 and multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(old_pid):
-			multiplayer.multiplayer_peer.disconnect_peer(old_pid, true)
+			rpc_hello_rejected.rpc_id(old_pid, "session_replaced", "Logged in from another connection.")
+			multiplayer.multiplayer_peer.disconnect_peer(old_pid, false)
 	server_world.last_kicked_peers.clear()
 	var snap: Dictionary = server_world.build_full_snapshot("emberwatch_hub", sender_id)
 	_send_reliable_snap(sender_id, snap)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_hello_rejected(reason_code: String, message: String) -> void:
+	if is_dedicated_server:
+		return
+	NetworkManager.mark_non_retryable_reject(reason_code, message)
+	NetworkManager.disconnect_net(reason_code in NetworkManager.NON_RETRYABLE_REASONS)
+	disconnected_from_server.emit()
 
 
 @rpc("any_peer", "call_local", "unreliable_ordered")

@@ -1,0 +1,47 @@
+services:
+  emberwatch-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: emberwatch-server
+    restart: unless-stopped
+    environment:
+      PORT: "${PORT:-7777}"
+      MAX_CLIENTS: "${MAX_CLIENTS:-16}"
+      TICK_RATE_HZ: "${TICK_RATE_HZ:-20}"
+      HEALTH_PORT: "${HEALTH_PORT:-8080}"
+      USE_WEBSOCKET: "${USE_WEBSOCKET:-1}"
+      CHAR_STORE_DIR: "/data/characters"
+    ports:
+      - "${PORT:-7777}:${PORT:-7777}/tcp"
+      - "${PORT:-7777}:${PORT:-7777}/udp"
+      - "127.0.0.1:${HEALTH_PORT:-8080}:${HEALTH_PORT:-8080}/tcp"
+    volumes:
+      - emberwatch_characters:/data/characters
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:${HEALTH_PORT:-8080}/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # Optional Caddy TLS reverse proxy (uncomment when deploying with a domain & build/web):
+  # caddy:
+  #   image: caddy:2-alpine
+  #   restart: unless-stopped
+  #   depends_on:
+  #     emberwatch-server:
+  #       condition: service_healthy
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - ./build/web:/srv/web:ro
+  #     - caddy_data:/data
+  #     - caddy_config:/config
+
+volumes:
+  emberwatch_characters:
+  # caddy_data:
+  # caddy_config:
