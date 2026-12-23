@@ -161,6 +161,20 @@ func handle_npc_action(world: MMOServerWorld, peer_id: int, act: Variant, enforc
 			ps.talents[tid] = cur_r + 1
 			ps.unspent_talents -= 1
 			world.emit_event({"type": "chat", "zone_id": ps.zone_id, "peer_id": ps.peer_id, "sender": "TALENT", "text": "Learned %s (Rank %d)." % [str(tdef["name"]), cur_r + 1]})
+		"onboarding_update":
+			if d.has("step") and not (d["step"] is int or d["step"] is float):
+				return false
+			if d.has("completed") and not (d["completed"] is bool):
+				return false
+			if d.has("skipped") and not (d["skipped"] is bool):
+				return false
+			var st_i: int = clampi(int(d.get("step", 0)), 0, OnboardingManager.STEPS.size())
+			ps.onboarding = {
+				"step": st_i,
+				"completed": bool(d.get("completed", false)),
+				"skipped": bool(d.get("skipped", false)),
+			}
+			world.save_player_by_peer(ps.peer_id)
 		_:
 			return false
 	StatusSystem.recompute_player_derived(ps)

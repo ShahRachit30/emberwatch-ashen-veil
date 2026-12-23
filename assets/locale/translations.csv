@@ -1,0 +1,68 @@
+keys,en,es
+# Spanish (es) translations are machine-translated placeholders and marked needs review.,needs review,necesita revision
+GAME_TITLE,EMBERWATCH: ASHEN VEIL,EMBERWATCH: VELO DE CENIZA
+WELCOME_SUBTITLE,REAL-TIME CO-OP ACTION RPG & SEEDED RIFT CRAWLER,RPG DE ACCION COOPERATIVO Y GRIETAS ALEATORIAS
+BTN_ENTER_REALM,ENTER THE CITADEL,ENTRAR A LA CIUDADELA
+BTN_HOST_NEW,HOST NEW WORLD (LAN/SOLO),CREAR MUNDO (LAN/SOLO)
+BTN_HOST_CONTINUE,CONTINUE SAVED WORLD,CONTINUAR MUNDO GUARDADO
+BTN_JOIN_SERVER,JOIN SERVER,UNIRSE A SERVIDOR
+BTN_CLASSIC_MODE,CLASSIC ROGUELIKE (TURN-BASED),ROGUELIKE CLASICO (POR TURNOS)
+BTN_SETTINGS,SETTINGS,AJUSTES
+BTN_SETTINGS_SHORT,Settings [Esc],Ajustes [Esc]
+BTN_HELP,Help [F1],Ayuda [F1]
+BTN_BAG,Bag [I],Mochila [I]
+BTN_QUESTS,Quests [L],Misiones [L]
+BTN_PARTY,Party [P],Grupo [P]
+BTN_TALENTS,Talents [T],Talentos [T]
+BTN_SKIP_TUTORIAL,Skip Tutorial,Saltar Tutorial
+BTN_CLOSE,Close,Cerrar
+BTN_SAVE_CLOSE,SAVE & CLOSE,GUARDAR Y CERRAR
+BTN_REPLAY_TUTORIAL,Replay Onboarding Tutorial,Repetir Tutorial Inicial
+SETTINGS_TITLE,SETTINGS & ACCESSIBILITY,AJUSTES Y ACCESIBILIDAD
+SETTINGS_SFX,Sound Effects Enabled,Efectos de Sonido
+SETTINGS_DRONE,Per-Zone Ambient Music/Drone,Musica Ambiental por Zona
+SETTINGS_HAPTICS,Haptic Feedback (Mobile),Vibracion Haptica (Movil)
+SETTINGS_LEFT_HANDED,Left-Handed Touch Layout,Controles Tactiles para Zurdos
+SETTINGS_SFX_VOL,SFX Volume,Volumen de Efectos
+SETTINGS_MUSIC_VOL,Music / Ambient Volume,Volumen de Musica
+SETTINGS_TOUCH_CTRL,Touch Controls,Controles Tactiles
+SETTINGS_QUALITY,Graphics Quality,Calidad Grafica
+SETTINGS_PALETTE,Colour-Blind Palette,Daltonismo / Paleta
+SETTINGS_REDUCE_FLASH,Reduce Flashing / Hit-Stop,Reducir Destellos
+SETTINGS_REDUCE_SHAKE,Reduce Screen Shake,Reducir Sacudida de Pantalla
+SETTINGS_HIGH_CONTRAST,High-Contrast HUD,HUD de Alto Contraste
+SETTINGS_UI_SCALE,UI Text Scale,Escala de Texto UI
+SETTINGS_DMG_SCALE,Damage Number Size,Tamano de Numeros de Dano
+SETTINGS_TOUCH_SIZE,Touch Button Size,Tamano de Botones Tactiles
+SETTINGS_TOUCH_OPACITY,Touch Button Opacity,Opacidad Tactil
+SETTINGS_LANGUAGE,Language / Idioma,Idioma / Language
+HELP_TITLE,ADVENTURER FIELD MANUAL,MANUAL DEL AVENTURERO
+HELP_CONTROLS_HDR,Controls,Controles
+HELP_CONTROLS_BODY,Desktop: WASD Move | Mouse Aim + LMB Attack | 1-4 Skills | Space Dash | Q Potion | E/F Interact | I Bag | T Talents | Esc Settings. Touch: Left Joystick Move | Drag Right Aim | Action Pad.,Escritorio: WASD Mover | Raton Apuntar + LMB Atacar | 1-4 Habilidades | Espacio Esquivar | Q Pocion | E/F Interactuar | I Mochila | T Talentos | Esc Ajustes.
+HELP_RIFTS_HDR,Seeded Rifts & Revive Rules,Grietas y Reglas de Revivir
+HELP_RIFTS_BODY,Enter the Rift Obelisk in Emberwatch Citadel (5-10 floors). Same-party players share one instance. Parties share 3 revives per run; losing a 4th life ejects the party back to the hub with 50% partial rewards.,Entra al Obelisco en Ciudadela (5-10 pisos). El grupo comparte instancia y 3 resurrecciones; al perder la 4a vida regresan al centro con 50% de recompensa.
+HELP_DAILY_SEED,Today's Daily Rift UTC Seed: %d,Semilla Diaria UTC de Hoy: %d
+ONBOARD_HEADER,GUIDED CITADEL BRIEFING (%d/11),GUIA DE LA CIUDADELA (%d/11)
+ONBOARD_COMPLETE,Onboarding complete! Seek Marshal Vance or the Rift Obelisk.,Tutorial completado! Habla con el Mariscal o entra al Obelisco.
+ONBOARD_MOVE_KB,Step 1: Use WASD or Arrow keys to move around the Citadel.,Paso 1: Usa WASD o flechas para moverte por la Ciudadela.
+ONBOARD_MOVE_TOUCH,Step 1: Drag the virtual joystick to move around the Citadel.,Paso 1: Arrastra el joystick virtual para moverte por la Ciudadela.
+ONBOARD_ATTACK_KB,Step 2: Left-click (LMB) to perform a Basic Attack.,Paso 2: Haz clic izquierdo (LMB) para realizar un ataque basico.
+ONBOARD_ATTACK_TOUCH,Step 2: Tap ATK on the touch pad to perform a Basic Attack.,Paso 2: Pulsa ATK en la pantalla para realizar un ataque basico.
+ONBOARD_DODGE_KB,Step 3: Press Space to Dodge Roll with brief invulnerability.,Paso 3: Pulsa Espacio para esquivar con breve invulnerabilidad.
+ONBOARD_DODGE_TOUCH,Step 3: Tap DASH on the touch pad to Dodge Roll.,Paso 3: Pulsa DASH para esquivar rodando.
+ONBOARD_SKILL_KB,Step 4: Press keys 1-4 to unleash a Class Skill.,Paso 4: Pulsa las teclas 1-4 para lanzar una habilidad de clase.
+ONBOARD_SKILL_TOUCH,Step 4: Tap S1-S4 to unleash a Class Skill.,Paso 4: Pulsa S1-S4 para lanzar una habilidad de clase.
+ONBOARD_LOOT_KB,Step 5: Walk near a loot drop or crate and press E or F to interact.,Paso 5: Acercate a un botin y pulsa E o F para recogerlo.
+ONBOARD_LOOT_TOUCH,Step 5: Move near a loot drop and tap ACT to pick it up.,Paso 5: Acercate a un botin y pulsa ACT para recogerlo.
+ONBOARD_OPEN_BAG_KB,Step 6: Press I (or Bag) to open your Backpack Tetris inventory.,Paso 6: Pulsa I (o Mochila) para abrir tu inventario Tetris.
+ONBOARD_OPEN_BAG_TOUCH,Step 6: Tap Bag to open your Backpack Tetris inventory.,Paso 6: Pulsa Mochila para abrir tu inventario Tetris.
+ONBOARD_PLACE_ITEM_KB,Step 7: Drag/move an item in the Tetris grid or click Auto-Arrange.,Paso 7: Mueve un objeto en la cuadricula o pulsa Auto-Arrange.
+ONBOARD_PLACE_ITEM_TOUCH,Step 7: Drag an item with your thumb or tap Auto-Arrange.,Paso 7: Arrastra un objeto con el dedo o pulsa Auto-Arrange.
+ONBOARD_EQUIP_ITEM_KB,Step 8: Select an equipment piece in your bag and click Equip.,Paso 8: Selecciona un equipo en tu mochila y pulsa Equipar.
+ONBOARD_EQUIP_ITEM_TOUCH,Step 8: Tap an equipment item in your bag and tap Equip.,Paso 8: Toca un equipo en tu mochila y pulsa Equipar.
+ONBOARD_USE_POTION_KB,Step 9: Press Q (or click Heal) to use a healing potion.,Paso 9: Pulsa Q (o Curar) para usar una pocion curativa.
+ONBOARD_USE_POTION_TOUCH,Step 9: Tap HEAL on the touch pad to drink a healing potion.,Paso 9: Pulsa HEAL para beber una pocion curativa.
+ONBOARD_ACCEPT_QUEST_KB,Step 10: Press L (or speak to Marshal Vance) and accept your first quest.,Paso 10: Pulsa L (o habla con el Mariscal) y acepta tu primera mision.
+ONBOARD_ACCEPT_QUEST_TOUCH,Step 10: Tap Quests (or talk to Marshal Vance) and accept your first quest.,Paso 10: Pulsa Misiones y acepta tu primera mision.
+ONBOARD_ENTER_RIFT_KB,Step 11: Walk north to the Rift Obelisk and press E/F to enter a Rift!,Paso 11: Ve al Obelisco de Grieta al norte y pulsa E/F para entrar!
+ONBOARD_ENTER_RIFT_TOUCH,Step 11: Move north to the Rift Obelisk and tap ACT to enter a Rift!,Paso 11: Ve al Obelisco de Grieta al norte y pulsa ACT para entrar!

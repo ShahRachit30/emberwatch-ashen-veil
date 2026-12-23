@@ -105,7 +105,7 @@ func _start_dedicated_server(user_args: PackedStringArray, all_args: PackedStrin
 
 
 func _apply_theme() -> void:
-	theme = DungeonTheme.build(SettingsService.get_accent_color())
+	theme = DungeonTheme.build(SettingsService.get_accent_color(), SettingsService.ui_scale, SettingsService.high_contrast_hud)
 
 
 func _clear_screen() -> void:

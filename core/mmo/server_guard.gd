@@ -10,7 +10,7 @@ const ALLOWED_NPC_KINDS := [
 	"accept_quest", "turnin_quest", "buy_potion",
 	"upgrade_weapon", "upgrade_armour", "sell_bag", "switch_class",
 	"enter_rift", "leave_rift", "join_party", "leave_party",
-	"socket_gem", "choose_talent"
+	"socket_gem", "choose_talent", "onboarding_update"
 ]
 
 var _rate_cfg: Dictionary = {}
@@ -367,6 +367,15 @@ static func validate_npc_action(
 		var tid_v: Variant = d.get("talent_id", null)
 		if not (tid_v is String) or not StatusSystem.TALENT_DEFS.has(str(tid_v)):
 			return {"ok": false, "reason": "invalid_talent_id"}
+		return {"ok": true, "kind": kind, "raw": d}
+	elif kind == "onboarding_update":
+		var st_res := _as_valid_int(d.get("step", 0))
+		if not bool(st_res["ok"]):
+			return {"ok": false, "reason": "invalid_onboarding_step"}
+		if d.has("completed") and not (d["completed"] is bool):
+			return {"ok": false, "reason": "invalid_onboarding_completed"}
+		if d.has("skipped") and not (d["skipped"] is bool):
+			return {"ok": false, "reason": "invalid_onboarding_skipped"}
 		return {"ok": true, "kind": kind, "raw": d}
 	elif kind == "socket_gem":
 		required_role = "vendor"

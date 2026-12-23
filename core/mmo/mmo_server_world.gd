@@ -129,6 +129,7 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 	var armour_upg: int = 0
 	var talents_state: Dictionary = {}
 	var unspent_talents_val: int = 0
+	var onboarding_state: Dictionary = {"step": 0, "completed": false, "skipped": false}
 	var quests_state: Dictionary = {
 		"q_rats": {"status": "available", "count": 0},
 		"q_chain_ember_1": {"status": "available", "count": 0},
@@ -148,6 +149,8 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 		if saved_dict.get("talents", null) is Dictionary:
 			talents_state = (saved_dict["talents"] as Dictionary).duplicate(true)
 		unspent_talents_val = int(saved_dict.get("unspent_talents", 0))
+		if saved_dict.get("onboarding", null) is Dictionary:
+			onboarding_state = (saved_dict["onboarding"] as Dictionary).duplicate(true)
 	else:
 		for item_id_v in cls.get("starting_items", []):
 			var it := LootGenerator.create_item_by_id(alloc_id(), str(item_id_v), data, "common", true)
@@ -190,6 +193,7 @@ func register_player(peer_id: int, p_name: String, class_id: String, saved_dict:
 	ps.quests = quests_state
 	ps.talents = talents_state
 	ps.unspent_talents = unspent_talents_val
+	ps.onboarding = onboarding_state
 
 	StatusSystem.recompute_player_derived(ps)
 	ps.hp = ps.max_hp

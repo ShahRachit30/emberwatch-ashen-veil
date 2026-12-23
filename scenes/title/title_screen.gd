@@ -88,7 +88,7 @@ func _build_ui() -> void:
 
 	# Header
 	var hdr := Label.new()
-	hdr.text = "EMBERWATCH: ASHEN VEIL"
+	hdr.text = tr("GAME_TITLE")
 	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hdr.add_theme_font_override("font", DungeonTheme.get_title_font())
 	hdr.add_theme_font_size_override("font_size", 28)
@@ -181,13 +181,13 @@ func _build_ui() -> void:
 	rv.add_child(_ai_allies_chk)
 
 	_continue_btn = Button.new()
-	_continue_btn.text = "HOST & CONTINUE SAVED HERO"
+	_continue_btn.text = tr("BTN_HOST_CONTINUE")
 	_continue_btn.custom_minimum_size = Vector2(0, 48)
 	_continue_btn.pressed.connect(_on_host.bind(true))
 	rv.add_child(_continue_btn)
 
 	var host_btn := Button.new()
-	host_btn.text = "HOST NEW REALM (ENTER WORLD)"
+	host_btn.text = tr("BTN_HOST_NEW")
 	host_btn.custom_minimum_size = Vector2(0, 50)
 	host_btn.pressed.connect(_on_host.bind(false))
 	rv.add_child(host_btn)
@@ -229,7 +229,7 @@ func _build_ui() -> void:
 	_refresh_transport_ui()
 
 	var join_btn := Button.new()
-	join_btn.text = "JOIN SERVER"
+	join_btn.text = tr("BTN_JOIN_SERVER")
 	join_btn.custom_minimum_size = Vector2(0, 48)
 	join_btn.pressed.connect(_on_join)
 	rv.add_child(join_btn)
@@ -241,13 +241,13 @@ func _build_ui() -> void:
 	rv.add_child(_status_lbl)
 
 	var set_btn := Button.new()
-	set_btn.text = "SETTINGS"
+	set_btn.text = tr("BTN_SETTINGS")
 	set_btn.custom_minimum_size = Vector2(0, 48)
 	set_btn.pressed.connect(func() -> void: open_settings_requested.emit())
 	rv.add_child(set_btn)
 
 	var classic_btn := Button.new()
-	classic_btn.text = "CLASSIC ROGUELIKE (TURN-BASED)"
+	classic_btn.text = tr("BTN_CLASSIC_MODE")
 	classic_btn.custom_minimum_size = Vector2(0, 48)
 	classic_btn.pressed.connect(func() -> void:
 		AudioBus.play_sfx("step")

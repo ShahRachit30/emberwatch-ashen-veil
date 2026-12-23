@@ -11,6 +11,8 @@ signal chat_submitted(text: String)
 signal inventory_action_requested(act: Dictionary)
 signal npc_action_requested(act: Dictionary)
 signal open_settings_requested
+signal open_help_requested
+signal skip_tutorial_requested
 signal exit_to_title_requested
 
 const TILE_PX := MMOZoneBuilder.TILE_PX
@@ -45,6 +47,9 @@ var _menu_panel: PanelContainer
 var _chat_panel: PanelContainer
 var modal_layer: Control
 var _dead_banner: Label
+var _onboard_panel: PanelContainer
+var _onboard_hdr_lbl: Label
+var _onboard_txt_lbl: Label
 
 
 class MinimapCanvas extends Control:
@@ -409,7 +414,7 @@ func _build_widgets() -> void:
 
 	_menu_panel = PanelContainer.new()
 	_menu_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_menu_panel.offset_left = -410
+	_menu_panel.offset_left = -490
 	_menu_panel.offset_right = -12
 	_menu_panel.offset_top = -72
 	_menu_panel.offset_bottom = -12
@@ -417,36 +422,43 @@ func _build_widgets() -> void:
 	mrow.add_theme_constant_override("separation", 6)
 	_menu_panel.add_child(mrow)
 	var bag_btn := Button.new()
-	bag_btn.text = "Bag [I]"
+	bag_btn.text = tr("BTN_BAG")
 	bag_btn.custom_minimum_size = Vector2(72, 48)
 	bag_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag_btn.add_theme_font_size_override("font_size", 12)
 	bag_btn.pressed.connect(func() -> void: get_parent().call("_open_inventory_modal"))
 	mrow.add_child(bag_btn)
 	_talent_btn = Button.new()
-	_talent_btn.text = "Talents [T]"
+	_talent_btn.text = tr("BTN_TALENTS")
 	_talent_btn.custom_minimum_size = Vector2(78, 48)
 	_talent_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_talent_btn.add_theme_font_size_override("font_size", 12)
 	_talent_btn.pressed.connect(func() -> void: get_parent().call("_open_talents_modal"))
 	mrow.add_child(_talent_btn)
 	var quest_btn := Button.new()
-	quest_btn.text = "Quests [L]"
+	quest_btn.text = tr("BTN_QUESTS")
 	quest_btn.custom_minimum_size = Vector2(76, 48)
 	quest_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quest_btn.add_theme_font_size_override("font_size", 12)
 	quest_btn.pressed.connect(func() -> void: get_parent().call("_open_quest_modal"))
 	mrow.add_child(quest_btn)
 	var party_btn := Button.new()
-	party_btn.text = "Online [P]"
-	party_btn.custom_minimum_size = Vector2(76, 48)
+	party_btn.text = tr("BTN_PARTY")
+	party_btn.custom_minimum_size = Vector2(72, 48)
 	party_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	party_btn.add_theme_font_size_override("font_size", 12)
 	party_btn.pressed.connect(func() -> void: get_parent().call("_open_party_modal"))
 	mrow.add_child(party_btn)
+	var help_btn := Button.new()
+	help_btn.text = tr("BTN_HELP")
+	help_btn.custom_minimum_size = Vector2(70, 48)
+	help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help_btn.add_theme_font_size_override("font_size", 12)
+	help_btn.pressed.connect(func() -> void: open_help_requested.emit())
+	mrow.add_child(help_btn)
 	var menu_btn := Button.new()
-	menu_btn.text = "Menu"
-	menu_btn.custom_minimum_size = Vector2(68, 48)
+	menu_btn.text = tr("BTN_SETTINGS_SHORT")
+	menu_btn.custom_minimum_size = Vector2(76, 48)
 	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_btn.add_theme_font_size_override("font_size", 12)
 	menu_btn.pressed.connect(func() -> void: open_settings_requested.emit())
@@ -455,7 +467,7 @@ func _build_widgets() -> void:
 	apply_touch_layout(SettingsService.is_touch_controls_enabled(), SettingsService.left_handed)
 
 	var brand_lbl := Label.new()
-	brand_lbl.text = "EMBERWATCH: ASHEN VEIL"
+	brand_lbl.text = tr("GAME_TITLE")
 	brand_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	brand_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	brand_lbl.offset_left = -220
@@ -490,6 +502,46 @@ func _build_widgets() -> void:
 	modal_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(modal_layer)
 
+	_onboard_panel = PanelContainer.new()
+	_onboard_panel.visible = false
+	_onboard_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_onboard_panel.offset_left = -250
+	_onboard_panel.offset_right = 250
+	_onboard_panel.offset_top = 110
+	_onboard_panel.offset_bottom = 205
+	var ob_hb := HBoxContainer.new()
+	ob_hb.add_theme_constant_override("separation", 8)
+	_onboard_panel.add_child(ob_hb)
+	var ob_vb := VBoxContainer.new()
+	ob_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ob_hb.add_child(ob_vb)
+	_onboard_hdr_lbl = Label.new()
+	_onboard_hdr_lbl.add_theme_font_size_override("font_size", 12)
+	_onboard_hdr_lbl.add_theme_color_override("font_color", Color(0.98, 0.85, 0.45))
+	ob_vb.add_child(_onboard_hdr_lbl)
+	_onboard_txt_lbl = Label.new()
+	_onboard_txt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_onboard_txt_lbl.add_theme_font_size_override("font_size", 12)
+	ob_vb.add_child(_onboard_txt_lbl)
+	var ob_skip := Button.new()
+	ob_skip.text = tr("BTN_SKIP_TUTORIAL")
+	ob_skip.custom_minimum_size = Vector2(118, 48)
+	ob_skip.pressed.connect(func() -> void: skip_tutorial_requested.emit())
+	ob_hb.add_child(ob_skip)
+	add_child(_onboard_panel)
+	move_child(modal_layer, get_child_count() - 1)
+
+
+func sync_onboarding(ob: OnboardingManager, touch_on: bool) -> void:
+	if _onboard_panel == null:
+		return
+	if ob == null or not ob.is_active():
+		_onboard_panel.visible = false
+		return
+	_onboard_panel.visible = true
+	_onboard_hdr_lbl.text = tr("ONBOARD_HEADER") % (ob.step_index + 1)
+	_onboard_txt_lbl.text = tr(OnboardingManager.prompt_key_for_step(ob.current_step(), touch_on))
+
 
 func apply_touch_layout(touch_on: bool, _left_handed: bool) -> void:
 	if _hotbar_panel != null:
@@ -497,13 +549,13 @@ func apply_touch_layout(touch_on: bool, _left_handed: bool) -> void:
 	if _menu_panel != null:
 		if touch_on:
 			_menu_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-			_menu_panel.offset_left = -205
-			_menu_panel.offset_right = 205
+			_menu_panel.offset_left = -245
+			_menu_panel.offset_right = 245
 			_menu_panel.offset_top = 34
 			_menu_panel.offset_bottom = 96
 		else:
 			_menu_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-			_menu_panel.offset_left = -410
+			_menu_panel.offset_left = -490
 			_menu_panel.offset_right = -12
 			_menu_panel.offset_top = -72
 			_menu_panel.offset_bottom = -12

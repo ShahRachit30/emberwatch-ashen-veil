@@ -9,6 +9,7 @@ signal open_quest_requested
 signal open_party_requested
 signal open_talents_requested
 signal open_settings_requested
+signal open_help_requested
 signal close_modals_requested
 signal focus_chat_requested
 signal release_chat_focus_requested
@@ -78,5 +79,6 @@ func handle_unhandled_key(event: InputEvent, modal_open: bool, chat_has_focus: b
 		KEY_L: open_quest_requested.emit()
 		KEY_P: open_party_requested.emit()
 		KEY_T: open_talents_requested.emit()
+		KEY_F1: open_help_requested.emit()
 		KEY_ENTER: focus_chat_requested.emit()
 		KEY_ESCAPE: open_settings_requested.emit()

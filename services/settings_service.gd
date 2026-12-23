@@ -5,12 +5,21 @@ extends Node
 const SETTINGS_PATH := "user://settings.json"
 
 signal settings_changed
+signal replay_tutorial_requested
 
 var sfx_enabled: bool = true
 var drone_enabled: bool = true
 var haptics_enabled: bool = true
 var accent_mode: String = "crimson" # crimson, amber, cyan (colour-blind safe)
-var ui_scale: float = 1.0
+var color_palette: String = "default" # default, deuteranopia, protanopia, tritanopia
+var reduce_flashing: bool = false
+var reduce_screen_shake: bool = false
+var high_contrast_hud: bool = false
+var ui_scale: float = 1.0 # 1.0, 1.25, 1.5, 2.0
+var damage_number_scale: float = 1.0 # 0.85, 1.0, 1.35, 1.75
+var touch_btn_scale: float = 1.0 # 1.0, 1.25, 1.45
+var touch_btn_opacity: float = 0.85
+var language: String = "en" # en, es
 var left_handed: bool = false
 var hard_mode_unidentified: bool = false
 var dither_enabled: bool = true
@@ -32,7 +41,13 @@ func _ready() -> void:
 	load_settings()
 
 
+func get_accessibility_palette() -> Dictionary:
+	return AccessibilityPalette.for_mode(color_palette)
+
+
 func get_accent_color() -> Color:
+	if color_palette != "default":
+		return get_accessibility_palette().get("accent", Color(0.95, 0.65, 0.12, 1.0))
 	match accent_mode:
 		"amber":
 			return Color(0.95, 0.65, 0.12, 1.0)
@@ -43,13 +58,22 @@ func get_accent_color() -> Color:
 
 
 func save_settings() -> void:
+	TranslationServer.set_locale(language)
 	var payload := {
-		"version": 1,
+		"version": 2,
 		"sfx_enabled": sfx_enabled,
 		"drone_enabled": drone_enabled,
 		"haptics_enabled": haptics_enabled,
 		"accent_mode": accent_mode,
+		"color_palette": color_palette,
+		"reduce_flashing": reduce_flashing,
+		"reduce_screen_shake": reduce_screen_shake,
+		"high_contrast_hud": high_contrast_hud,
 		"ui_scale": ui_scale,
+		"damage_number_scale": damage_number_scale,
+		"touch_btn_scale": touch_btn_scale,
+		"touch_btn_opacity": touch_btn_opacity,
+		"language": language,
 		"left_handed": left_handed,
 		"hard_mode_unidentified": hard_mode_unidentified,
 		"dither_enabled": dither_enabled,
@@ -80,7 +104,18 @@ func load_settings() -> void:
 	drone_enabled = bool(d.get("drone_enabled", true))
 	haptics_enabled = bool(d.get("haptics_enabled", true))
 	accent_mode = str(d.get("accent_mode", "crimson"))
-	ui_scale = clampf(float(d.get("ui_scale", 1.0)), 0.85, 1.25)
+	var pal: String = str(d.get("color_palette", "default"))
+	color_palette = pal if pal in AccessibilityPalette.PALETTES else "default"
+	reduce_flashing = bool(d.get("reduce_flashing", false))
+	reduce_screen_shake = bool(d.get("reduce_screen_shake", false))
+	high_contrast_hud = bool(d.get("high_contrast_hud", false))
+	ui_scale = clampf(float(d.get("ui_scale", 1.0)), 1.0, 2.0)
+	damage_number_scale = clampf(float(d.get("damage_number_scale", 1.0)), 0.85, 1.75)
+	touch_btn_scale = clampf(float(d.get("touch_btn_scale", 1.0)), 1.0, 1.45)
+	touch_btn_opacity = clampf(float(d.get("touch_btn_opacity", 0.85)), 0.35, 1.0)
+	var lang: String = str(d.get("language", "en"))
+	language = lang if lang in ["en", "es"] else "en"
+	TranslationServer.set_locale(language)
 	left_handed = bool(d.get("left_handed", false))
 	hard_mode_unidentified = bool(d.get("hard_mode_unidentified", false))
 	dither_enabled = bool(d.get("dither_enabled", true))

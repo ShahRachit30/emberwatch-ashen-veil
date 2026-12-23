@@ -98,7 +98,7 @@ func _ready() -> void:
 	var title_font := DungeonTheme.get_title_font()
 
 	var main_title := Label.new()
-	main_title.text = "EMBERWATCH"
+	main_title.text = tr("GAME_TITLE").split(":")[0].strip_edges()
 	main_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_title.add_theme_font_override("font", title_font)
 	main_title.add_theme_font_size_override("font_size", 56)
@@ -120,7 +120,7 @@ func _ready() -> void:
 	center_box.add_child(sub_title)
 
 	var tagline := Label.new()
-	tagline.text = "Real-Time 2D Action MMORPG  •  Hub Citadel, Boss Raids & LAN Co-op"
+	tagline.text = tr("WELCOME_SUBTITLE")
 	tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tagline.add_theme_font_size_override("font_size", 15)
 	tagline.add_theme_color_override("font_color", Color(0.84, 0.82, 0.76, 0.92))
@@ -132,7 +132,7 @@ func _ready() -> void:
 
 	var btn_wrap := CenterContainer.new()
 	_enter_btn = Button.new()
-	_enter_btn.text = "ENTER THE CITADEL"
+	_enter_btn.text = tr("BTN_ENTER_REALM")
 	_enter_btn.custom_minimum_size = Vector2(280, 56)
 	_enter_btn.add_theme_font_override("font", title_font)
 	_enter_btn.add_theme_font_size_override("font_size", 14)

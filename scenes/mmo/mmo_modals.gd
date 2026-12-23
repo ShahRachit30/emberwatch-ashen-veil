@@ -158,7 +158,12 @@ static func _sync_inv_selection(panel: PanelContainer, core: Player, uid: int) -
 		return
 	var it: ItemInstance = core.inventory.items_by_uid[uid]
 	var bnd := it.get_bounds()
-	sel_lbl.text = "%s [%s]\nSlot: %s | Size: %dx%d" % [it.get_display_name(), it.rarity.capitalize(), it.slot, bnd.x, bnd.y]
+	var rar_key: String = it.rarity.to_lower()
+	var tag: String = "[" + rar_key.substr(0, 1).to_upper() + "]"
+	var pal: Dictionary = AccessibilityPalette.for_mode(SettingsService.color_palette)
+	var r_cols: Dictionary = pal.get("rarity", {})
+	sel_lbl.add_theme_color_override("font_color", r_cols.get(rar_key, Color.WHITE))
+	sel_lbl.text = "%s %s (%s)\nSlot: %s | Size: %dx%d" % [tag, it.get_display_name(), it.rarity.capitalize(), it.slot, bnd.x, bnd.y]
 	rot_btn.disabled = false
 	if it.category == "consumable":
 		use_eq_btn.text = "Use Consumable"
@@ -388,6 +393,67 @@ static func open_party_modal(hud: MMOHud, zone_id: String, players_arr: Array[MM
 
 	var close_b := Button.new()
 	close_b.text = "Close"
+	close_b.custom_minimum_size = Vector2(0, 48)
+	close_b.pressed.connect(hud.close_modals)
+	vb.add_child(close_b)
+
+
+static func open_help_modal(hud: MMOHud) -> void:
+	hud.close_modals()
+	var panel := PanelContainer.new()
+	panel.name = "HelpModalPanel"
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -350
+	panel.offset_right = 350
+	panel.offset_top = -250
+	panel.offset_bottom = 250
+	hud.modal_layer.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+
+	var hdr := Label.new()
+	hdr.text = hud.tr("HELP_TITLE")
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_override("font", DungeonTheme.get_title_font())
+	hdr.add_theme_font_size_override("font_size", 20)
+	vb.add_child(hdr)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 8)
+	scroll.add_child(body)
+
+	var ctrl_h := Label.new()
+	ctrl_h.text = hud.tr("HELP_CONTROLS_HDR")
+	ctrl_h.add_theme_color_override("font_color", Color(0.98, 0.85, 0.45))
+	body.add_child(ctrl_h)
+	var ctrl_b := Label.new()
+	ctrl_b.text = hud.tr("HELP_CONTROLS_BODY")
+	ctrl_b.autowrap_mode = TextServer.AUTOWRAP_WORD
+	body.add_child(ctrl_b)
+
+	var rift_h := Label.new()
+	rift_h.text = hud.tr("HELP_RIFTS_HDR")
+	rift_h.add_theme_color_override("font_color", Color(0.98, 0.85, 0.45))
+	body.add_child(rift_h)
+	var rift_b := Label.new()
+	rift_b.text = hud.tr("HELP_RIFTS_BODY")
+	rift_b.autowrap_mode = TextServer.AUTOWRAP_WORD
+	body.add_child(rift_b)
+
+	var seed_lbl := Label.new()
+	seed_lbl.text = hud.tr("HELP_DAILY_SEED") % RiftManager.get_daily_rift_seed()
+	seed_lbl.add_theme_color_override("font_color", Color(0.55, 0.92, 1.0))
+	body.add_child(seed_lbl)
+
+	var close_b := Button.new()
+	close_b.text = hud.tr("BTN_CLOSE")
 	close_b.custom_minimum_size = Vector2(0, 48)
 	close_b.pressed.connect(hud.close_modals)
 	vb.add_child(close_b)

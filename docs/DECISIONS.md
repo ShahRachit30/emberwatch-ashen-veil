@@ -91,3 +91,8 @@
    - Added `ServerGuard.PROTOCOL_VERSION = 2` check in `rpc_client_hello` / `handle_hello_rpc`, `max_clients` cap enforcement, and reliable `rpc_hello_rejected` messages before graceful peer disconnect (`disconnect_peer(..., false)`) alongside exponential backoff auto-reconnect (`[1, 2, 4, 8, 15]s`) on transient drops only.
    - Implemented non-blocking `HealthEndpoint` (`core/mmo/health_endpoint.gd`) using Godot's native `TCPServer` for `/healthz` and `/status` (returning JSON status, protocol version, player count, max players, uptime with zero PII).
    - Configured `Dockerfile` + `docker-compose.yml` to run Godot `4.8` headless directly over a persistent `/data/characters` volume (`--char-store=/data/characters`) so saves are independent of OS `user://` directory quirks, fronted by `deploy/Caddyfile` (`wss://` + static web export).
+
+8. **Accessibility, CSV Localization (`tr()`) & Guided Onboarding (`Fix 7`)**:
+   - Added `AccessibilityPalette` (`default`, `deuteranopia`, `protanopia`, `tritanopia`) with symbol/shape markers (`[!]`, `[B!]`, `[+]`, telegraph `X`/`+`, rarity `[C]/[U]/[R]/[E]/[L]`) so colour is never the sole indicator, plus `reduce_flashing`, `reduce_screen_shake`, `ui_scale` (`1.0–2.0`), `high_contrast_hud`, `damage_number_scale`, and touch size/opacity in `SettingsService`.
+   - Centralized player-facing UI strings into `assets/locale/translations.csv` (`en` + `es` placeholder marked `needs review`) with an automated `tests/test_localization_onboarding.gd` gate checking every `tr("KEY")` usage in code.
+   - Implemented 11-step `OnboardingManager` (`core/mmo/onboarding_manager.gd`) persisted inside `MMOPlayerState.onboarding` and `CharacterStore` via validated `onboarding_update` RPC, alongside the in-game `[F1]` Help manual.

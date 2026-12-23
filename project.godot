@@ -37,6 +37,10 @@ window/handheld/orientation=0
 
 pointing/emulate_touch_from_mouse=true
 
+[internationalization]
+
+locale/translations=PackedStringArray("res://assets/locale/translations.en.translation", "res://assets/locale/translations.es.translation")
+
 [rendering]
 
 renderer/rendering_method="mobile"

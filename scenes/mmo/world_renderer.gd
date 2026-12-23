@@ -59,14 +59,23 @@ class OverlayCanvas extends Node2D:
 			var ppos := Vector2(float(pp[0]) * TILE_PX + 12.0, float(pp[1]) * TILE_PX - 4.0)
 			draw_string(font, ppos + Vector2(-48, 0), str(pt.get("label", "Portal")), HORIZONTAL_ALIGNMENT_CENTER, 120, 9, Color(0.65, 0.92, 1.0, 0.95))
 
+		var pal: Dictionary = SettingsService.get_accessibility_palette()
 		for tg in owner_ren.parsed_telegraphs:
-			var col := Color.from_string(tg.color, Color.RED)
-			var pulse := 0.22 + 0.14 * sin(owner_ren.local_time * 14.0)
+			var col: Color = (pal["telegraph_ally"] as Color) if tg.is_player else (pal["telegraph_enemy"] as Color)
+			var pulse := 0.22 + (0.0 if SettingsService.reduce_flashing else 0.14 * sin(owner_ren.local_time * 14.0))
 			draw_circle(tg.pos, tg.radius, Color(col.r, col.g, col.b, 0.16))
 			draw_circle(tg.pos, tg.radius * tg.pct, Color(col.r, col.g, col.b, pulse + 0.18))
 			draw_arc(tg.pos, tg.radius, 0.0, TAU, 32, col, 2.2)
 			draw_arc(tg.pos, tg.radius * tg.pct, 0.0, TAU * maxf(0.15, tg.pct), 24, Color(1.0, 0.92, 0.65, 0.85), 1.8)
-			draw_string(font, tg.pos + Vector2(-8, 4), "!", HORIZONTAL_ALIGNMENT_CENTER, 16, 12, Color(1.0, 0.95, 0.55, 0.9))
+			# Shape/symbol cue so colour is never the sole indicator
+			if tg.is_player:
+				draw_line(tg.pos + Vector2(-6, 0), tg.pos + Vector2(6, 0), col, 2.0)
+				draw_line(tg.pos + Vector2(0, -6), tg.pos + Vector2(0, 6), col, 2.0)
+			else:
+				var xr: float = tg.radius * 0.32
+				draw_line(tg.pos + Vector2(-xr, -xr), tg.pos + Vector2(xr, xr), Color(col.r, col.g, col.b, 0.65), 1.6)
+				draw_line(tg.pos + Vector2(xr, -xr), tg.pos + Vector2(-xr, xr), Color(col.r, col.g, col.b, 0.65), 1.6)
+			draw_string(font, tg.pos + Vector2(-10, 4), "+" if tg.is_player else "!", HORIZONTAL_ALIGNMENT_CENTER, 20, 12, Color(1.0, 0.95, 0.55, 0.95))
 
 		for bag in owner_ren.parsed_loot_bags:
 			if bag.has_item:
@@ -86,9 +95,11 @@ class OverlayCanvas extends Node2D:
 			var bx := m.pos.x - bar_w * 0.5
 			var by := m.pos.y - sz * 0.65 - 6.0
 			draw_rect(Rect2(bx, by, bar_w, 3.5), Color(0.08, 0.08, 0.10, 0.9), true)
-			draw_rect(Rect2(bx, by, bar_w * hp_pct, 3.5), Color(0.95, 0.75, 0.22) if m.is_boss else Color(0.88, 0.24, 0.24), true)
-			var n_col := Color(1.0, 0.86, 0.35) if m.is_boss else (Color(0.98, 0.52, 0.36) if m.is_elite else Color(0.92, 0.88, 0.85))
-			draw_string(font, Vector2(m.pos.x - 50, by - 2), m.monster_name, HORIZONTAL_ALIGNMENT_CENTER, 100, 8, n_col)
+			var m_col: Color = (pal["hp_boss"] as Color) if m.is_boss else (pal["hp_enemy"] as Color)
+			draw_rect(Rect2(bx, by, bar_w * hp_pct, 3.5), m_col, true)
+			var prefix: String = str(pal["boss_marker"]) + " " if m.is_boss else (str(pal["enemy_marker"]) + " " if m.is_elite else "")
+			var n_col := (pal["hp_boss"] as Color) if m.is_boss else (Color(0.98, 0.68, 0.36) if m.is_elite else Color(0.92, 0.88, 0.85))
+			draw_string(font, Vector2(m.pos.x - 54, by - 2), prefix + m.monster_name, HORIZONTAL_ALIGNMENT_CENTER, 108, 8, n_col)
 			if m.cast_pct > 0.01:
 				draw_rect(Rect2(bx, by + 4.5, bar_w, 3.0), Color(0.1, 0.1, 0.1, 0.9), true)
 				draw_rect(Rect2(bx, by + 4.5, bar_w * m.cast_pct, 3.0), Color(1.0, 0.55, 0.15), true)
@@ -102,8 +113,10 @@ class OverlayCanvas extends Node2D:
 			var by := p.pos.y - 22.0
 			draw_rect(Rect2(bx, by, bar_w, 3.5), Color(0.08, 0.08, 0.1, 0.9), true)
 			var is_local := p.peer_id == owner_ren.local_peer_id
-			draw_rect(Rect2(bx, by, bar_w * hp_pct, 3.5), Color(0.28, 0.88, 0.42) if is_local else Color(0.35, 0.78, 0.96), true)
-			draw_string(font, Vector2(p.pos.x - 50, by - 2), "[%d] %s" % [p.level, p.player_name], HORIZONTAL_ALIGNMENT_CENTER, 100, 8, Color(0.95, 0.96, 0.88))
+			var p_col: Color = (pal["hp_local"] as Color) if is_local else (pal["hp_ally"] as Color)
+			draw_rect(Rect2(bx, by, bar_w * hp_pct, 3.5), p_col, true)
+			var ally_tag: String = "" if is_local else str(pal["ally_marker"]) + " "
+			draw_string(font, Vector2(p.pos.x - 54, by - 2), "%s[%d] %s" % [ally_tag, p.level, p.player_name], HORIZONTAL_ALIGNMENT_CENTER, 108, 8, Color(0.95, 0.96, 0.88))
 			if p.cast_pct > 0.01:
 				draw_rect(Rect2(bx, by + 4.5, bar_w, 3.0), Color(0.1, 0.1, 0.1, 0.9), true)
 				draw_rect(Rect2(bx, by + 4.5, bar_w * p.cast_pct, 3.0), Color(0.35, 0.82, 1.0), true)
@@ -139,7 +152,7 @@ class OverlayCanvas extends Node2D:
 			var a := clampf(float(pop["ttl"]) / max_t, 0.0, 1.0)
 			var pcol: Color = pop["color"]
 			pcol.a = a
-			var fsz: int = int(pop.get("size", 11))
+			var fsz: int = maxi(9, int(round(float(pop.get("size", 11)) * SettingsService.damage_number_scale)))
 			draw_string(font, (pop["pos"] as Vector2) + Vector2(1, 1), str(pop["text"]), HORIZONTAL_ALIGNMENT_CENTER, 90, fsz, Color(0.02, 0.02, 0.02, a * 0.85))
 			draw_string(font, pop["pos"], str(pop["text"]), HORIZONTAL_ALIGNMENT_CENTER, 90, fsz, pcol)
 
@@ -271,10 +284,11 @@ func add_popup(pos: Vector2, text: String, col: Color, ttl: float, font_sz: int 
 
 
 func trigger_shake(dmg: int, is_crit: bool = false) -> void:
-	var mag: float = clampf(float(dmg) * (0.28 if is_crit else 0.14), 1.5, 8.0)
-	_shake_strength = maxf(_shake_strength, mag)
-	_shake_timer = maxf(_shake_timer, 0.16 if is_crit else 0.10)
-	if is_crit:
+	if not SettingsService.reduce_screen_shake:
+		var mag: float = clampf(float(dmg) * (0.28 if is_crit else 0.14), 1.5, 8.0)
+		_shake_strength = maxf(_shake_strength, mag)
+		_shake_timer = maxf(_shake_timer, 0.16 if is_crit else 0.10)
+	if is_crit and not SettingsService.reduce_flashing:
 		_hit_stop_timer = 0.045
 
 

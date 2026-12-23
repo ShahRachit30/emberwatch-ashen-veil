@@ -32,21 +32,27 @@ static func ascii_bar(val: int, max_val: int, width: int = 12) -> String:
 	return s
 
 
-static func build(accent: Color = Color(0.90, 0.25, 0.25, 1.0)) -> Theme:
+static func build(
+	accent: Color = Color(0.90, 0.25, 0.25, 1.0),
+	text_scale: float = 1.0,
+	high_contrast: bool = false
+) -> Theme:
 	var theme := Theme.new()
-	var bg_dark := Color(0.08, 0.08, 0.11, 0.94)
-	var bg_panel := Color(0.11, 0.11, 0.15, 0.94)
-	var border_bronze := Color(0.68, 0.58, 0.42, 1.0)
-	var text_light := Color(0.94, 0.92, 0.86, 1.0)
-	var text_dim := Color(0.58, 0.57, 0.54, 1.0)
+	var sc: float = clampf(text_scale, 1.0, 2.0)
+	var bg_dark := Color(0.02, 0.02, 0.03, 0.98) if high_contrast else Color(0.08, 0.08, 0.11, 0.94)
+	var bg_panel := Color(0.03, 0.03, 0.04, 0.98) if high_contrast else Color(0.11, 0.11, 0.15, 0.94)
+	var border_bronze := Color(1.0, 0.95, 0.80, 1.0) if high_contrast else Color(0.68, 0.58, 0.42, 1.0)
+	var text_light := Color(1.0, 1.0, 1.0, 1.0) if high_contrast else Color(0.94, 0.92, 0.86, 1.0)
+	var text_dim := Color(0.75, 0.75, 0.75, 1.0) if high_contrast else Color(0.58, 0.57, 0.54, 1.0)
+	var bw: int = 3 if high_contrast else 2
 
 	theme.set_color("font_color", "Label", text_light)
-	theme.set_font_size("font_size", "Label", 14)
+	theme.set_font_size("font_size", "Label", int(round(14.0 * sc)))
 
 	var panel_sb := StyleBoxFlat.new()
 	panel_sb.bg_color = bg_panel
 	panel_sb.border_color = border_bronze
-	panel_sb.set_border_width_all(2)
+	panel_sb.set_border_width_all(bw)
 	panel_sb.set_corner_radius_all(3)
 	panel_sb.set_content_margin_all(8)
 	theme.set_stylebox("panel", "PanelContainer", panel_sb)
@@ -55,7 +61,7 @@ static func build(accent: Color = Color(0.90, 0.25, 0.25, 1.0)) -> Theme:
 	var btn_normal := StyleBoxFlat.new()
 	btn_normal.bg_color = bg_dark
 	btn_normal.border_color = border_bronze
-	btn_normal.set_border_width_all(2)
+	btn_normal.set_border_width_all(bw)
 	btn_normal.set_corner_radius_all(3)
 	btn_normal.set_content_margin_all(6)
 
@@ -88,7 +94,10 @@ static func build(accent: Color = Color(0.90, 0.25, 0.25, 1.0)) -> Theme:
 	theme.set_color("font_color", "Button", text_light)
 	theme.set_color("font_hover_color", "Button", Color.WHITE)
 	theme.set_color("font_disabled_color", "Button", text_dim)
-	theme.set_font_size("font_size", "Button", 14)
+	theme.set_font_size("font_size", "Button", int(round(14.0 * sc)))
+	theme.set_font_size("font_size", "LineEdit", int(round(14.0 * sc)))
+	theme.set_font_size("font_size", "CheckButton", int(round(13.0 * sc)))
+	theme.set_font_size("font_size", "OptionButton", int(round(13.0 * sc)))
 
 	var le_sb := StyleBoxFlat.new()
 	le_sb.bg_color = Color(0.05, 0.05, 0.07, 0.98)

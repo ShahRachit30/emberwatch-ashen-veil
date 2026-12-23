@@ -40,6 +40,18 @@ func _ready() -> void:
 	resized.connect(func() -> void: apply_layout(left_handed))
 
 
+func apply_accessibility(btn_scale: float, btn_opacity: float) -> void:
+	var sc: float = clampf(btn_scale, 1.0, 1.45)
+	modulate.a = clampf(btn_opacity, 0.35, 1.0)
+	if _action_cluster != null:
+		_action_cluster.scale = Vector2(sc, sc)
+		_action_cluster.pivot_offset = _action_cluster.size
+		for c in _action_cluster.get_children():
+			if c is Button:
+				var b := c as Button
+				b.custom_minimum_size = Vector2(maxf(48.0, b.custom_minimum_size.x), maxf(48.0, b.custom_minimum_size.y))
+
+
 func apply_layout(p_left_handed: bool) -> void:
 	left_handed = p_left_handed
 	var sz: Vector2 = size if size.x > 100.0 else Vector2(1280, 720)

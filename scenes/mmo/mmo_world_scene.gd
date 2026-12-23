@@ -20,6 +20,8 @@ var _current_zone_id: String = "emberwatch_hub"
 var _me_data: Dictionary = {}
 var _local_time: float = 0.0
 var _client_net: ClientNetState = ClientNetState.new()
+var _onboarding: OnboardingManager = OnboardingManager.new()
+var _onboarding_loaded: bool = false
 
 
 func _ready() -> void:
@@ -45,10 +47,12 @@ func _ready() -> void:
 		touch_ctrl.name = "TouchControls"
 		touch_ctrl.left_handed = SettingsService.left_handed
 		touch_ctrl.visible = SettingsService.is_touch_controls_enabled()
+		touch_ctrl.apply_accessibility(SettingsService.touch_btn_scale, SettingsService.touch_btn_opacity)
 		add_child(touch_ctrl)
 		# Keep modals layered above touch controls
 		move_child(hud, get_child_count() - 1)
 		SettingsService.settings_changed.connect(_on_settings_changed)
+		SettingsService.replay_tutorial_requested.connect(_on_replay_tutorial)
 
 		input_ctrl = InputController.new()
 		input_ctrl.name = "InputController"
@@ -77,12 +81,25 @@ func _wire_client_signals() -> void:
 	input_ctrl.input_packet_ready.connect(func(mv: Vector2, aim: Vector2, slot: int, dash: bool, inter: bool, pot: bool) -> void:
 		var seq: int = _client_net.next_input_seq
 		net_session.send_input(mv, aim, slot, dash, inter, pot, seq, _client_net.last_acked_snap_seq)
+		if mv.length_squared() > 0.05:
+			_advance_onboarding("move")
+		if slot == 0:
+			_advance_onboarding("attack")
+		elif slot >= 1 and slot <= 4:
+			_advance_onboarding("skill")
+		if dash:
+			_advance_onboarding("dodge")
+		if inter:
+			_advance_onboarding("loot")
+		if pot:
+			_advance_onboarding("use_potion")
 	)
 	input_ctrl.open_inventory_requested.connect(_open_inventory_modal)
 	input_ctrl.open_quest_requested.connect(_open_quest_modal)
 	input_ctrl.open_party_requested.connect(_open_party_modal)
 	input_ctrl.open_talents_requested.connect(_open_talents_modal)
 	input_ctrl.open_settings_requested.connect(func() -> void: open_settings_requested.emit())
+	input_ctrl.open_help_requested.connect(func() -> void: MMOModals.open_help_modal(hud))
 	input_ctrl.close_modals_requested.connect(hud.close_modals)
 	input_ctrl.focus_chat_requested.connect(func() -> void: hud.chat_input.grab_focus())
 	input_ctrl.release_chat_focus_requested.connect(func() -> void: hud.chat_input.release_focus())
@@ -92,9 +109,31 @@ func _wire_client_signals() -> void:
 	hud.potion_requested.connect(func() -> void: input_ctrl.local_potion_req = true)
 	hud.interact_requested.connect(func() -> void: input_ctrl.local_interact_req = true)
 	hud.chat_submitted.connect(func(txt: String) -> void: net_session.send_chat(txt))
-	hud.inventory_action_requested.connect(func(act: Dictionary) -> void: net_session.send_inventory_action(act))
-	hud.npc_action_requested.connect(func(act: Dictionary) -> void: net_session.send_npc_action(act))
+	hud.inventory_action_requested.connect(func(act: Dictionary) -> void:
+		net_session.send_inventory_action(act)
+		var ak: String = str(act.get("kind", ""))
+		if ak == "move" or ak == "auto_pack" or ak == "rotate":
+			_advance_onboarding("place_item")
+		elif ak == "equip":
+			_advance_onboarding("equip_item")
+		elif ak == "use":
+			_advance_onboarding("use_potion")
+	)
+	hud.npc_action_requested.connect(func(act: Dictionary) -> void:
+		net_session.send_npc_action(act)
+		var nk: String = str(act.get("kind", ""))
+		if nk == "accept_quest":
+			_advance_onboarding("accept_quest")
+		elif nk == "enter_rift":
+			_advance_onboarding("enter_rift")
+	)
 	hud.open_settings_requested.connect(func() -> void: open_settings_requested.emit())
+	hud.open_help_requested.connect(func() -> void: MMOModals.open_help_modal(hud))
+	hud.skip_tutorial_requested.connect(func() -> void:
+		_onboarding.skip()
+		_push_onboarding_sync()
+		hud.push_chat("SYSTEM", tr("ONBOARD_COMPLETE"))
+	)
 	hud.exit_to_title_requested.connect(func() -> void: exit_to_title_requested.emit())
 
 	touch_ctrl.cast_requested.connect(func(slot: int) -> void: input_ctrl.local_cast_request = slot)
@@ -107,6 +146,7 @@ func _on_settings_changed() -> void:
 	if touch_ctrl != null:
 		touch_ctrl.visible = SettingsService.is_touch_controls_enabled()
 		touch_ctrl.apply_layout(SettingsService.left_handed)
+		touch_ctrl.apply_accessibility(SettingsService.touch_btn_scale, SettingsService.touch_btn_opacity)
 	if hud != null:
 		hud.apply_touch_layout(SettingsService.is_touch_controls_enabled(), SettingsService.left_handed)
 	if renderer != null:
@@ -166,6 +206,11 @@ func _on_snapshot_received(snap: Dictionary) -> void:
 		return
 	_current_zone_id = _client_net.current_zone_id
 	_me_data = _client_net.me_data
+	if not _onboarding_loaded and _me_data.has("onboarding"):
+		_onboarding_loaded = true
+		_onboarding.load_from_dict(_me_data["onboarding"] as Dictionary)
+	if _current_zone_id.begins_with("rift_"):
+		_advance_onboarding("enter_rift")
 	AudioBus.set_zone_ambient(_current_zone_id)
 
 
@@ -246,6 +291,7 @@ func _sync_views() -> void:
 	if hud == null or renderer == null:
 		return
 	hud.sync_state(_current_zone_id, net_session.local_peer_id(), _find_local_player(), renderer.parsed_players, renderer.parsed_monsters, _me_data)
+	hud.sync_onboarding(_onboarding, SettingsService.is_touch_controls_enabled())
 
 
 func _is_near_npc(role: String) -> bool:
@@ -267,6 +313,24 @@ func _is_near_npc(role: String) -> bool:
 
 func _open_inventory_modal() -> void:
 	hud.open_inventory_modal(_me_data)
+	_advance_onboarding("open_bag")
+
+
+func _advance_onboarding(action_id: String) -> void:
+	if _onboarding.record_action(action_id):
+		_push_onboarding_sync()
+		if not _onboarding.is_active() and hud != null:
+			hud.push_chat("SYSTEM", tr("ONBOARD_COMPLETE"))
+
+
+func _on_replay_tutorial() -> void:
+	_onboarding.replay()
+	_push_onboarding_sync()
+
+
+func _push_onboarding_sync() -> void:
+	if net_session != null:
+		net_session.send_npc_action({"kind": "onboarding_update", "step": _onboarding.step_index, "completed": _onboarding.completed, "skipped": _onboarding.skipped})
 
 
 func _open_quest_modal() -> void:

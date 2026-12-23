@@ -220,7 +220,7 @@ func _build_ui() -> void:
 	_vp_container.stretch = true
 	_crt_mat = ShaderMaterial.new()
 	_crt_mat.shader = load("res://shaders/ascii_crt.gdshader")
-	_vp_container.material = _crt_mat
+	_vp_container.material = null if SettingsService.reduce_flashing else _crt_mat
 	_vp_container.gui_input.connect(_on_viewport_gui_input)
 	vp_frame.add_child(_vp_container)
 
