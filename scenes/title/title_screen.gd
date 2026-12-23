@@ -32,6 +32,9 @@ func _ready() -> void:
 	NetworkManager.connection_succeeded.connect(_on_client_connected)
 	NetworkManager.connection_failed.connect(_on_client_failed)
 	_refresh()
+	if not NetworkManager.last_disconnect_reason.is_empty() and _status_lbl != null:
+		_status_lbl.text = NetworkManager.last_disconnect_reason
+		NetworkManager.last_disconnect_reason = ""
 
 
 func _load_tex(path: String) -> Texture2D:

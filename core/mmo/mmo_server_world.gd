@@ -21,6 +21,7 @@ var world_time: float = 0.0
 var guard: ServerGuard = ServerGuard.new()
 var character_store: CharacterStore = null
 var last_hello_error: String = ""
+var last_kicked_peers: Array[int] = []
 
 var _peer_snap_history: Dictionary = {} # peer_id -> Array[Dictionary]
 var _peer_snap_seq: Dictionary = {} # peer_id -> int
@@ -240,6 +241,25 @@ func handle_hello_rpc(
 			return false
 		saved_dict = (auth_res.get("character", {}) as Dictionary).duplicate(true)
 
+	# Kick active older session using the same verified player_id so reconnect preserves latest state
+	if not clean_pid.is_empty():
+		var duplicate_pids: Array[int] = []
+		for existing_v in players.keys():
+			var existing_pid: int = int(existing_v)
+			if existing_pid == peer_id:
+				continue
+			var eps: MMOPlayerState = players[existing_pid]
+			if eps.player_id == clean_pid:
+				duplicate_pids.append(existing_pid)
+		for old_pid in duplicate_pids:
+			save_player_by_peer(old_pid)
+			unregister_player(old_pid)
+			last_kicked_peers.append(old_pid)
+		if not duplicate_pids.is_empty() and character_store != null:
+			var fresh_rec: Dictionary = character_store.load_record(clean_pid)
+			if not fresh_rec.is_empty():
+				saved_dict = (fresh_rec.get("character", {}) as Dictionary).duplicate(true)
+
 	var ps: MMOPlayerState = register_player(peer_id, str(res["name"]), str(res["class_id"]), saved_dict)
 	ps.player_id = clean_pid
 	if character_store != null and not clean_pid.is_empty():
@@ -300,7 +320,15 @@ func handle_chat_rpc(peer_id: int, raw_text: Variant) -> String:
 		guard.record_violation(peer_id)
 		return ""
 	var max_chat: int = int(data.mmo_balance.get("server", {}).get("max_chat_length", 120))
-	return (raw_text as String).strip_edges().substr(0, max_chat)
+	var bounded: String = (raw_text as String).substr(0, max_chat * 2).strip_edges()
+	var clean: String = ""
+	for i in range(bounded.length()):
+		var c: int = bounded.unicode_at(i)
+		if c >= 32 and c != 127:
+			clean += char(c)
+		if clean.length() >= max_chat:
+			break
+	return clean.strip_edges()
 
 
 func apply_player_input(peer_id: int, move_vec: Vector2, aim_pos: Vector2, cast_slot: int, dash_pressed: bool, interact_pressed: bool, potion_pressed: bool) -> void:

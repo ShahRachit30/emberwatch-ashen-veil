@@ -62,7 +62,9 @@ func _ready() -> void:
 	net_session.events_received.connect(_on_events_received)
 	net_session.disconnected_from_server.connect(func() -> void:
 		if hud != null:
-			hud.push_chat("SYSTEM", "Disconnected from server.")
+			hud.push_chat("SYSTEM", NetworkManager.last_disconnect_reason)
+		NetworkManager.disconnect_net()
+		call_deferred("emit_signal", "exit_to_title_requested")
 	)
 	net_session.start_session(is_dedicated_server)
 

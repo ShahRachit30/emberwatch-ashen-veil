@@ -65,6 +65,8 @@ func consume_hello_rate(peer_id: int, peer_ip: String, now_sec: float) -> bool:
 	var refill: float = maxf(0.05, float(cfg.get("refill_per_sec", 0.5)))
 	var cost: float = maxf(0.1, float(cfg.get("cost", 1.0)))
 	if not _ip_hello_buckets.has(peer_ip):
+		if _ip_hello_buckets.size() >= 512:
+			_ip_hello_buckets.clear()
 		_ip_hello_buckets[peer_ip] = {"tokens": cap, "last": now_sec}
 	var b: Dictionary = _ip_hello_buckets[peer_ip]
 	var dt: float = maxf(0.0, now_sec - float(b["last"]))
@@ -93,7 +95,8 @@ func should_kick(peer_id: int) -> bool:
 static func sanitize_player_name(raw_name: Variant, peer_id: int, max_len: int = 16) -> String:
 	if not (raw_name is String):
 		return "Hero_%d" % peer_id
-	var trimmed: String = (raw_name as String).strip_edges()
+	var bounded: String = (raw_name as String).substr(0, maxi(64, max_len * 4))
+	var trimmed: String = bounded.strip_edges()
 	var out: String = ""
 	var prev_space: bool = false
 	for i in range(trimmed.length()):
@@ -353,6 +356,12 @@ static func validate_npc_action(
 		if not (gem_v is String) or not (str(gem_v) in ["ruby_shard", "onyx_ward", "sapphire_spark"]):
 			return {"ok": false, "reason": "invalid_gem_id"}
 	elif kind == "enter_rift":
+		if d.has("seed") and not bool(_as_valid_int(d["seed"])["ok"]):
+			return {"ok": false, "reason": "invalid_rift_seed"}
+		if d.has("floors") and not bool(_as_valid_int(d["floors"])["ok"]):
+			return {"ok": false, "reason": "invalid_rift_floors"}
+		if d.has("daily") and not (d["daily"] is bool):
+			return {"ok": false, "reason": "invalid_rift_daily"}
 		var zid_r: String = ps.zone_id
 		if not zones.has(zid_r):
 			return {"ok": false, "reason": "invalid_zone"}

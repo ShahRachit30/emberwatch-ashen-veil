@@ -58,11 +58,9 @@ func ingest_packet(pkt: Dictionary, p_local_peer_id: int, now_local_ms: float, z
 			return false
 		if pkt_seq > 0 and pkt_seq <= last_acked_snap_seq:
 			return false
-		if base_seq > 0:
-			if _snap_history_by_seq.has(base_seq):
-				base_state = _snap_history_by_seq[base_seq]
-			elif base_seq != last_acked_snap_seq:
-				return false
+		if base_seq <= 0 or not _snap_history_by_seq.has(base_seq):
+			return false
+		base_state = _snap_history_by_seq[base_seq]
 
 	reconstructed_snap = SnapshotCodec.apply_packet(base_state, pkt)
 	if pkt_seq > 0:

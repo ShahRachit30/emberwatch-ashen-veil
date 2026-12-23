@@ -24,6 +24,7 @@ var spawn_ai_allies: bool = true
 var local_player_name: String = "Wanderer"
 var local_class_id: String = "warden"
 var load_saved_character: bool = false
+var last_disconnect_reason: String = ""
 
 
 func _ready() -> void:
@@ -42,6 +43,8 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(func() -> void:
 		is_connected_client = false
 		multiplayer.multiplayer_peer = null
+		if last_disconnect_reason.is_empty():
+			last_disconnect_reason = "Disconnected from server (connection lost or server restarted)."
 		server_disconnected.emit()
 	)
 

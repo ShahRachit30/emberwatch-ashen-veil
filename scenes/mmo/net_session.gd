@@ -45,6 +45,8 @@ func start_session(dedicated: bool) -> void:
 			events_received.emit([{"type": "chat", "zone_id": "all", "sender": "SYSTEM", "text": "Hosting Emberwatch: Ashen Veil on port %d." % NetworkManager.host_port}])
 	else:
 		NetworkManager.server_disconnected.connect(func() -> void:
+			if NetworkManager.last_disconnect_reason.is_empty():
+				NetworkManager.last_disconnect_reason = "Disconnected from server (connection lost or server restarted)."
 			disconnected_from_server.emit()
 		)
 		var ident: Dictionary = CharacterStore.load_or_create_client_identity()
@@ -203,6 +205,10 @@ func rpc_client_hello(p_name: String, class_id: String, player_id: String = "", 
 		else:
 			_kick_if_abusive(sender_id)
 		return
+	for old_pid in server_world.last_kicked_peers:
+		if old_pid > 1 and multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(old_pid):
+			multiplayer.multiplayer_peer.disconnect_peer(old_pid, true)
+	server_world.last_kicked_peers.clear()
 	var snap: Dictionary = server_world.build_full_snapshot("emberwatch_hub", sender_id)
 	_send_reliable_snap(sender_id, snap)
 

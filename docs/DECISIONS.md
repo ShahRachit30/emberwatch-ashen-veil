@@ -81,3 +81,8 @@
    - Replaced Python-only Rift tuning with real `MMOServerWorld` + `RiftManager` simulations (`tools/balance_bot.gd` at `dt = 0.05s` 20 Hz tick so movement never overshoots 24 px corridors).
    - Because un-tuned Godot cleared **70.0%** vs. Python's **12.2%**, wired `wild_hp_regen_per_sec`, `monsters.speed_scale`, `monsters.attack_cooldown_sec`, and `rifts.rift_*` scaling into `data/balance/mmo_balance.json` (preserving Classic Roguelike `combat_balance.json` and existing `test_rifts.gd` `max_revives_per_run = 3`), achieving **8.00%** (`competent`) and **0.00%** (`random`, `cautious`) across 300 10-floor rifts (`seeds 10000–10099`).
    - Placed the reduced CI balance band gate in `.github/workflows/balance.yml` (`schedule` + `workflow_dispatch`) to keep PR CI fast.
+
+6. **Network Robustness, 50k RPC Fuzz & Duplicate-Identity Kick (`Fix 5`)**:
+   - Hardened `ServerGuard.validate_npc_action("enter_rift")`, bounded `handle_chat_rpc` / `sanitize_player_name` string slicing, capped `_ip_hello_buckets`, and required verified `base_seq > 0` history hits in `ClientNetState.ingest_packet`.
+   - Duplicate-identity reconnects in `MMOServerWorld.handle_hello_rpc` flush and kick the stale session **only after** salted SHA-256 token verification succeeds, preventing unauthenticated session-kick DoS.
+   - Server disconnects record `NetworkManager.last_disconnect_reason` and return `MMOWorldScene` cleanly to `TitleScreen` with the reason shown.
