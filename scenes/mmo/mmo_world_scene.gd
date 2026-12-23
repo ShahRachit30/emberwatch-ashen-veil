@@ -181,6 +181,7 @@ func _physics_process(delta: float) -> void:
 	var my_p: MMOPlayerState = _find_local_player()
 	renderer.step_render(delta, _local_time, my_p)
 	_sync_views()
+	hud.step_perf_overlay(delta, _client_net, renderer)
 	if touch_ctrl != null and touch_ctrl.visible and my_p != null:
 		var skills: Array = GameSession.data.skills_by_class.get(my_p.class_id, [])
 		var cds: Array = _me_data.get("cooldowns", [0, 0, 0, 0, 0])
@@ -292,6 +293,21 @@ func _sync_views() -> void:
 		return
 	hud.sync_state(_current_zone_id, net_session.local_peer_id(), _find_local_player(), renderer.parsed_players, renderer.parsed_monsters, _me_data)
 	hud.sync_onboarding(_onboarding, SettingsService.is_touch_controls_enabled())
+
+
+func _notification(what: int) -> void:
+	if is_dedicated_server:
+		return
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			AudioServer.set_bus_mute(0, true)
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			AudioServer.set_bus_mute(0, false)
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if hud != null and hud.has_modal_open():
+				hud.close_modals()
+			else:
+				open_settings_requested.emit()
 
 
 func _is_near_npc(role: String) -> bool:

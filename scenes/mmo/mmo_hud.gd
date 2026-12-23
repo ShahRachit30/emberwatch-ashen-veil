@@ -50,6 +50,9 @@ var _dead_banner: Label
 var _onboard_panel: PanelContainer
 var _onboard_hdr_lbl: Label
 var _onboard_txt_lbl: Label
+var _perf_overlay: PerfOverlay
+var _secret_taps: int = 0
+var _secret_tap_last_ms: int = 0
 
 
 class MinimapCanvas extends Control:
@@ -474,6 +477,8 @@ func _build_widgets() -> void:
 	brand_lbl.offset_right = 220
 	brand_lbl.offset_top = 6
 	brand_lbl.offset_bottom = 26
+	brand_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
+	brand_lbl.gui_input.connect(_on_brand_gui_input)
 	brand_lbl.add_theme_font_override("font", DungeonTheme.get_title_font())
 	brand_lbl.add_theme_font_size_override("font_size", 14)
 	brand_lbl.add_theme_color_override("font_color", Color(0.95, 0.85, 0.58, 0.72))
@@ -529,7 +534,35 @@ func _build_widgets() -> void:
 	ob_skip.pressed.connect(func() -> void: skip_tutorial_requested.emit())
 	ob_hb.add_child(ob_skip)
 	add_child(_onboard_panel)
+	_perf_overlay = PerfOverlay.new()
+	_perf_overlay.visible = SettingsService.debug_overlay_enabled
+	add_child(_perf_overlay)
 	move_child(modal_layer, get_child_count() - 1)
+
+
+func set_perf_overlay_visible(on: bool) -> void:
+	if _perf_overlay != null:
+		_perf_overlay.visible = on
+
+
+func step_perf_overlay(delta: float, net: ClientNetState, ren: WorldRenderer) -> void:
+	if _perf_overlay != null:
+		_perf_overlay.visible = SettingsService.debug_overlay_enabled
+		_perf_overlay.step_and_update(delta, net, ren)
+
+
+func _on_brand_gui_input(ev: InputEvent) -> void:
+	if (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed):
+		var now: int = Time.get_ticks_msec()
+		if now - _secret_tap_last_ms > 1500:
+			_secret_taps = 0
+		_secret_tap_last_ms = now
+		_secret_taps += 1
+		if _secret_taps >= 4:
+			_secret_taps = 0
+			SettingsService.debug_overlay_enabled = not SettingsService.debug_overlay_enabled
+			SettingsService.save_settings()
+			push_chat("SYSTEM", "Perf Debug Overlay %s" % ("ENABLED" if SettingsService.debug_overlay_enabled else "DISABLED"))
 
 
 func sync_onboarding(ob: OnboardingManager, touch_on: bool) -> void:

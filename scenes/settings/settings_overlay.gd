@@ -22,6 +22,7 @@ var _dmg_scale_opt: OptionButton
 var _touch_scale_opt: OptionButton
 var _touch_opacity_sl: HSlider
 var _lang_opt: OptionButton
+var _debug_overlay_btn: CheckButton
 
 
 func _ready() -> void:
@@ -75,6 +76,7 @@ func _ready() -> void:
 	_reduce_flash_btn = _make_toggle(tr("SETTINGS_REDUCE_FLASH"), SettingsService.reduce_flashing)
 	_reduce_shake_btn = _make_toggle(tr("SETTINGS_REDUCE_SHAKE"), SettingsService.reduce_screen_shake)
 	_high_contrast_btn = _make_toggle(tr("SETTINGS_HIGH_CONTRAST"), SettingsService.high_contrast_hud)
+	_debug_overlay_btn = _make_toggle("On-Screen Perf Debug Overlay", SettingsService.debug_overlay_enabled)
 
 	for b in [_sfx_btn, _drone_btn]:
 		vbox.add_child(b)
@@ -82,7 +84,7 @@ func _ready() -> void:
 	_sfx_slider = _make_slider_row(vbox, tr("SETTINGS_SFX_VOL"), SettingsService.sfx_volume)
 	_music_slider = _make_slider_row(vbox, tr("SETTINGS_MUSIC_VOL"), SettingsService.music_volume)
 
-	for b2 in [_haptics_btn, _left_handed_btn, _reduce_flash_btn, _reduce_shake_btn, _high_contrast_btn]:
+	for b2 in [_haptics_btn, _left_handed_btn, _reduce_flash_btn, _reduce_shake_btn, _high_contrast_btn, _debug_overlay_btn]:
 		vbox.add_child(b2)
 
 	_touch_opt = _make_option_row(vbox, tr("SETTINGS_TOUCH_CTRL"), ["Auto", "Always On", "Off"],
@@ -171,6 +173,7 @@ func _on_close() -> void:
 	SettingsService.reduce_flashing = _reduce_flash_btn.button_pressed
 	SettingsService.reduce_screen_shake = _reduce_shake_btn.button_pressed
 	SettingsService.high_contrast_hud = _high_contrast_btn.button_pressed
+	SettingsService.debug_overlay_enabled = _debug_overlay_btn.button_pressed
 	var tidx: int = _touch_opt.selected
 	SettingsService.touch_controls_mode = "auto" if tidx == 0 else ("on" if tidx == 1 else "off")
 	var qidx: int = _quality_opt.selected

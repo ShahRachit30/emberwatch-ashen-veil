@@ -96,3 +96,8 @@
    - Added `AccessibilityPalette` (`default`, `deuteranopia`, `protanopia`, `tritanopia`) with symbol/shape markers (`[!]`, `[B!]`, `[+]`, telegraph `X`/`+`, rarity `[C]/[U]/[R]/[E]/[L]`) so colour is never the sole indicator, plus `reduce_flashing`, `reduce_screen_shake`, `ui_scale` (`1.0–2.0`), `high_contrast_hud`, `damage_number_scale`, and touch size/opacity in `SettingsService`.
    - Centralized player-facing UI strings into `assets/locale/translations.csv` (`en` + `es` placeholder marked `needs review`) with an automated `tests/test_localization_onboarding.gd` gate checking every `tr("KEY")` usage in code.
    - Implemented 11-step `OnboardingManager` (`core/mmo/onboarding_manager.gd`) persisted inside `MMOPlayerState.onboarding` and `CharacterStore` via validated `onboarding_update` RPC, alongside the in-game `[F1]` Help manual.
+
+9. **Android Device Tooling & Play Store API 36 Readiness (`Fix 8`)**:
+   - Added off-by-default `PerfOverlay` (`scenes/mmo/perf_overlay.gd`, toggled in Settings or by 4-tapping the top `EMBERWATCH: ASHEN VEIL` banner) logging FPS, frame time, RTT ping, packet loss, RX KB/s, entity counts, static memory, and once-per-minute summaries to `user://perf_log.txt`.
+   - Added `NOTIFICATION_APPLICATION_PAUSED`/`RESUMED` audio focus handling and `NOTIFICATION_WM_GO_BACK_REQUEST` modal/settings navigation in `MMOWorldScene`, plus cross-platform `tools/adb_*.ps1`/`.sh` helpers.
+   - Verified Play Store API requirement on `2026-12-23` (**API 36 / Android 16** required since August 31, 2026), updated `export_presets.cfg` with `target_sdk="36"`, adaptive icon assets (`assets/icons/`), and an `"Android AAB"` Gradle export preset, and documented submission details in `docs/PLAY_STORE.md`.

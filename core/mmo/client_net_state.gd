@@ -19,6 +19,14 @@ var current_zone_id: String = "emberwatch_hub"
 var _snap_buffer: Array[Dictionary] = [] # sorted oldest -> newest
 var _latest_recv_local_ms: float = 0.0
 var _latest_server_t_ms: float = 0.0
+var est_rtt_ms: float = 0.0
+var est_loss_pct: float = 0.0
+var est_bytes_per_sec: float = 0.0
+var _rx_bytes_window: int = 0
+var _rx_window_start_ms: float = 0.0
+var _rx_expected_pkts: int = 0
+var _rx_dropped_pkts: int = 0
+var _highest_pkt_seq: int = 0
 
 # Client prediction for local player movement
 var has_predicted_pos: bool = false
@@ -44,13 +52,24 @@ func reset() -> void:
 	_snap_buffer.clear()
 	has_predicted_pos = false
 	_pending_inputs.clear()
+	est_rtt_ms = 0.0
+	est_loss_pct = 0.0
+	est_bytes_per_sec = 0.0
+	_rx_bytes_window = 0
+	_rx_window_start_ms = 0.0
+	_rx_expected_pkts = 0
+	_rx_dropped_pkts = 0
+	_highest_pkt_seq = 0
 
 
-func ingest_packet(pkt: Dictionary, p_local_peer_id: int, now_local_ms: float, zone_data: Dictionary, player_cfg: Dictionary) -> bool:
+func ingest_packet(
+	pkt: Dictionary, p_local_peer_id: int, now_local_ms: float, zone_data: Dictionary, player_cfg: Dictionary, pkt_bytes: int = 0
+) -> bool:
 	local_peer_id = p_local_peer_id
 	var is_full: bool = int(pkt.get("full", 1)) == 1
 	var pkt_seq: int = int(pkt.get("q", 0))
 	var base_seq: int = int(pkt.get("b", 0))
+	_record_rx_telemetry(pkt, now_local_ms, pkt_seq, pkt_bytes)
 
 	var base_state: Dictionary = reconstructed_snap
 	if not is_full:
@@ -293,3 +312,27 @@ func _step_walkable_pos(cur: Vector2, mv: Vector2, spd: float, delta: float, zon
 	if MMOZoneBuilder.is_world_walkable(zone_data, try_y, rad):
 		out = try_y
 	return out
+
+
+func _record_rx_telemetry(pkt: Dictionary, now_local_ms: float, pkt_seq: int, pkt_bytes: int) -> void:
+	if _rx_window_start_ms <= 0.0:
+		_rx_window_start_ms = now_local_ms
+	var bsz: int = pkt_bytes if pkt_bytes > 0 else var_to_bytes(pkt).size()
+	_rx_bytes_window += bsz
+	var win_ms: float = now_local_ms - _rx_window_start_ms
+	if win_ms >= 1000.0:
+		est_bytes_per_sec = float(_rx_bytes_window) * (1000.0 / win_ms)
+		_rx_bytes_window = 0
+		_rx_window_start_ms = now_local_ms
+	if _latest_recv_local_ms > 0.0:
+		var dt_ms: float = clampf(now_local_ms - _latest_recv_local_ms, 10.0, 2000.0)
+		est_rtt_ms = dt_ms if est_rtt_ms <= 0.0 else lerpf(est_rtt_ms, dt_ms, 0.2)
+	if pkt_seq > _highest_pkt_seq:
+		if _highest_pkt_seq > 0:
+			var gap: int = maxi(0, pkt_seq - _highest_pkt_seq - 1)
+			_rx_expected_pkts += gap + 1
+			_rx_dropped_pkts += gap
+			est_loss_pct = 100.0 * float(_rx_dropped_pkts) / float(maxi(1, _rx_expected_pkts))
+		else:
+			_rx_expected_pkts += 1
+		_highest_pkt_seq = pkt_seq

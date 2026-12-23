@@ -20,6 +20,7 @@ var damage_number_scale: float = 1.0 # 0.85, 1.0, 1.35, 1.75
 var touch_btn_scale: float = 1.0 # 1.0, 1.25, 1.45
 var touch_btn_opacity: float = 0.85
 var language: String = "en" # en, es
+var debug_overlay_enabled: bool = false
 var left_handed: bool = false
 var hard_mode_unidentified: bool = false
 var dither_enabled: bool = true
@@ -74,6 +75,7 @@ func save_settings() -> void:
 		"touch_btn_scale": touch_btn_scale,
 		"touch_btn_opacity": touch_btn_opacity,
 		"language": language,
+		"debug_overlay_enabled": debug_overlay_enabled,
 		"left_handed": left_handed,
 		"hard_mode_unidentified": hard_mode_unidentified,
 		"dither_enabled": dither_enabled,
@@ -116,6 +118,7 @@ func load_settings() -> void:
 	var lang: String = str(d.get("language", "en"))
 	language = lang if lang in ["en", "es"] else "en"
 	TranslationServer.set_locale(language)
+	debug_overlay_enabled = bool(d.get("debug_overlay_enabled", false))
 	left_handed = bool(d.get("left_handed", false))
 	hard_mode_unidentified = bool(d.get("hard_mode_unidentified", false))
 	dither_enabled = bool(d.get("dither_enabled", true))

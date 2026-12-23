@@ -56,7 +56,7 @@ jobs:
       - name: Install Android SDK packages & NDK
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
+          sdkmanager "platform-tools" "platforms;android-36" "platforms;android-35" "build-tools;36.0.0" "build-tools;35.0.0" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
 
       - name: Install Godot ${{ env.GODOT_VERSION }} and export templates
         run: |
